@@ -1,0 +1,17 @@
+# Build output
+/skillsig
+/dist/
+/bin/
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*~
+
+# Test artifacts
+/coverage.out
+/coverage.html
+
+# OS noise
+.DS_Store

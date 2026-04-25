@@ -1,0 +1,33 @@
+# Example skillsig policy.
+#
+# This policy accepts skills signed by either Anthropic's official
+# release workflow OR Trail of Bits' release workflow. It requires
+# every verified skill to also be pinned in the lockfile, so a stolen
+# signing identity alone cannot ship a new skill into your runtime.
+
+apiVersion: skillsig.dev/v1alpha1
+kind: Policy
+metadata:
+  name: example-prod
+spec:
+  requireLockfile: true
+  rules:
+    - name: anthropic-official
+      identity:
+        sanRegex: "https://github\\.com/anthropics/skills/\\.github/workflows/.*"
+        issuer: "https://token.actions.githubusercontent.com"
+
+    - name: trail-of-bits-skills
+      identity:
+        sanRegex: "https://github\\.com/trailofbits/[^/]+/\\.github/workflows/release\\.yml@refs/tags/.*"
+        issuer: "https://token.actions.githubusercontent.com"
+
+    # SLSA constraints are accepted by the schema but not yet enforced —
+    # left here as the shape we expect once internal/verify/slsa.go lands.
+    # - name: anthropic-with-slsa
+    #   identity:
+    #     sanRegex: "https://github\\.com/anthropics/skills/.*"
+    #     issuer: "https://token.actions.githubusercontent.com"
+    #   provenance:
+    #     builder: "https://github.com/actions/runner/.*"
+    #     sourceRepo: "github.com/anthropics/skills"
