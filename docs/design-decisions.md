@@ -1,0 +1,559 @@
+# Design decisions
+
+This file is an RFC-style record of every non-obvious choice made
+while building skillsig. Each entry has the same shape: the decision,
+the alternatives considered, and the reasoning that led to the
+chosen path.
+
+The point of this file is to make future-you (or a contributor)
+inheritable. If you're tempted to change one of these decisions,
+you should be able to read the original argument first and decide
+whether the world has actually changed.
+
+---
+
+## Identity and positioning
+
+### skillsig is not a packager
+
+**Decision:** skillsig does not pack, sign, push, or distribute
+skills. It only verifies what something else produced.
+
+**Alternatives considered:**
+
+1. *Build skillsig as the full lifecycle: `pack`, `sign`, `push`,
+   `verify`.* The scope brief originally proposed this.
+2. *Build only the packer, leave verification to cosign.*
+3. *(Chosen) Build only the verifier, lean on cosign for signing.*
+
+**Reasoning:** There is already adjacent OCI-skill packaging work
+(`redhat-et/skillimage`, `skillctl`, OCI working-group proposals,
+JFrog's proprietary registry). What's missing is the user-facing
+*verification policy primitive* — the tool a Claude Code admin or
+CI gate can point at a skill and a policy file and get a yes/no.
+Building a packager would put skillsig into competition with
+in-progress standards efforts; building a verifier puts skillsig
+in symbiosis with whichever packager wins.
+
+This is the same shape `cosign verify` takes: it doesn't care how
+the artifact got into a registry, only whether the signature on it
+is valid against your policy.
+
+**Implications:** skillsig's scope question for any feature request
+is "does this make verification better?" If yes, in-scope. If it's
+about producing artifacts, out-of-scope by definition.
+
+### skillsig does not run a transparency log
+
+**Decision:** Reuse the public sigstore Rekor instance via the
+sigstore TUF root. No private log infrastructure.
+
+**Alternatives considered:**
+
+1. *Run our own Rekor instance.* Required for SaaS pricing tiers,
+   and the original brief proposed it as a paid offering.
+2. *(Chosen) Reuse public Rekor; expose `--trusted-root` for orgs
+   that already run their own.*
+
+**Reasoning:** Running a transparency log in production is
+non-trivial: signed witness consensus, append-only operational
+guarantees, threshold key management. sigstore the project does
+this professionally; skillsig the project does not need to. Orgs
+that already operate `rekor-tiles` for compliance can point us at
+their `trusted_root.json` and get the same UX.
+
+The commercial pitch — paid private logs for enterprises —
+*remains valid* but is not blocked on building the log layer
+ourselves. Future skillsig-as-a-service can package a hosted
+deployment of `rekor-tiles` + `fulcio` + the verifier, without
+forking trust-root infrastructure.
+
+---
+
+## Cryptographic model
+
+### Two-pin trust: signature + digest
+
+**Decision:** A skill is "trusted" only when both the signature
+verifies against the policy *and* (when the lockfile is configured)
+the recomputed digest matches the lockfile entry. Either alone is
+insufficient.
+
+**Alternatives considered:**
+
+1. *Signature alone is enough; lockfile is for reproducibility,
+   not security.*
+2. *Digest alone is enough; signature is just author-attribution
+   metadata.*
+3. *(Chosen) Both, independently, with `requireLockfile: true` as
+   the recommended production default.*
+
+**Reasoning:** Each pin foreclosures a different attack class.
+
+The signature pin defends against "someone the user does not
+trust published this artifact." Without it, anyone can pin any
+sha256 to any ref in the lockfile, and the verifier has no way
+to refuse.
+
+The digest pin defends against "the trusted publisher's signing
+identity was later compromised, and the attacker re-signed
+malicious bytes under that identity." A signature-only model
+verifies "an Anthropic-issued cert signed something" — but the
+something can be different from what the user reviewed.
+
+Two pins is the minimum to close both holes. It's the same
+reasoning that makes `go.sum` plus `GOFLAGS=-mod=verify` the
+default for Go module security: you don't trust either alone.
+
+**Implications:** Workflows that don't want a lockfile (OSS
+projects with a long tail of community skills) lose the
+digest-pin defense. They keep the signature-pin defense and we
+document the trade-off in `workflows.md#public-open-source-skills`.
+
+### Identity matching lives in skillsig, not sigstore-go
+
+**Decision:** Pass `WithoutIdentitiesUnsafe()` to sigstore-go's
+`PolicyBuilder`. Extract the SAN and OIDC issuer from the verified
+cert ourselves and run our own match.
+
+**Alternatives considered:**
+
+1. *Push every skillsig policy rule into sigstore-go via
+   `WithCertificateIdentities`.*
+2. *(Chosen) Have sigstore-go verify the chain + Rekor inclusion
+   only, then evaluate identity in our policy package.*
+
+**Reasoning:** sigstore-go's identity matcher takes a list of
+`(SAN, issuer)` pairs and ANDs them within a pair, ORs across
+pairs. This expresses a flat allowlist well. It does not express:
+
+- Provenance (SLSA `builder` or `sourceRepo`) constraints, because
+  those aren't certificate fields.
+- Per-rule rejection reasons that distinguish "wrong SAN" from
+  "wrong issuer" from "wrong builder" — sigstore-go just returns
+  "no identity matched" with no breakdown.
+- Rule names in error output. Skillsig wants to say `policy
+  rejection reasons: rule "anthropic-official": SAN ... does not
+  match regex ...` — that's a UX requirement.
+
+By verifying signatures in sigstore-go and matching identities in
+skillsig, we get the cryptographic correctness from sigstore-go
+*and* the UX skillsig wants. The trade-off is a marginally larger
+attack surface in our matcher code; we keep the matcher tiny
+(`internal/policy/policy.go:matchString` is a dozen lines) to
+mitigate that.
+
+**Implications:** If sigstore-go ever ships a richer identity
+matcher (e.g. with structured rejection reasons), revisit this
+decision.
+
+### Regex matching is anchored
+
+**Decision:** All `*Regex` fields in policy rules are wrapped with
+`^(?:...)$` before matching. Authors don't write the anchors; the
+matcher adds them.
+
+**Alternatives considered:**
+
+1. *Use the regex as-is; let authors anchor manually.*
+2. *(Chosen) Auto-anchor every regex.*
+
+**Reasoning:** A non-anchored SAN regex like
+`https://github\.com/anthropics/.*` matches the SAN
+`https://evil.com/?u=https://github.com/anthropics/x` — anywhere
+inside the SAN string. Authors who don't think about this write
+unsafe rules.
+
+Anchored matching is the only safe default. Authors who genuinely
+need substring matching can use `.*` prefixes/suffixes; they won't
+accidentally make their rule unsafe by *forgetting* to anchor.
+
+**Implications:** Authors who lift a non-anchored regex from a
+cosign policy may be surprised when it stops matching SAN values
+that were a substring match. The fix is documented in
+`policy.md#regex-semantics` — add `.*` to either end if you really
+want substring behavior.
+
+### Fulcio-only, not key-based
+
+**Decision:** Skill bundles must embed a Fulcio leaf certificate.
+Bundles that use raw key-based signing (`cosign sign-blob` without
+`--keyless`) are rejected with a clear error.
+
+**Alternatives considered:**
+
+1. *Accept either keyless (Fulcio) or key-based bundles.*
+2. *(Chosen) Reject key-based bundles with a clear error.*
+
+**Reasoning:** A policy is meaningless without an identity. With a
+raw key, the only thing skillsig could match against is "I have
+seen this public key before" — which is not a policy primitive
+worth the schema complexity. Key-based signing is also the
+primary footgun in software supply chain (lost keys, leaked keys,
+shared keys), and the entire reason Fulcio exists.
+
+If you genuinely want key-based skill signing — for an internal
+deployment without OIDC, say — the right path is to run your own
+Fulcio against your IdP and pass `--trusted-root` at your trust
+root. That keeps skillsig's policy semantics intact while letting
+you operate without the public sigstore.
+
+**Implications:** Documented as a hard error in
+`extractSubject`. We don't pretend to support key-based as a
+"degraded mode."
+
+---
+
+## Content-addressing
+
+### Deterministic tar, not Merkle tree
+
+**Decision:** A skill's digest is the SHA-256 of a deterministic
+tar representation. Sorted by path, mode-stripped, mtime-zeroed.
+
+**Alternatives considered:**
+
+1. *Per-file Merkle tree (one hash per file, root hash combined).*
+2. *Concatenate sorted file digests with separators.*
+3. *(Chosen) Deterministic tar, hash the tar bytes.*
+
+**Reasoning:** Three reasons.
+
+First, tar is a known shape. Reviewers can extract the bytes,
+look at them, run `sha256sum` themselves, and get the same answer.
+A bespoke Merkle scheme requires reviewers to read our hashing
+code, which is exactly the kind of code people skip in a security
+review.
+
+Second, no per-file leakage. A Merkle tree exposes individual file
+digests, which sounds harmless until you realize someone might use
+those for partial bundle attestation ("only the SKILL.md is
+signed; trust the scripts via this Merkle proof"). That's a
+foot-gun. With a single tar digest, the contract is unambiguous:
+all-or-nothing.
+
+Third, tar is what the sigstore ecosystem already speaks. Cosign,
+oras, and most adjacent tools already produce or consume tar
+representations. Aligning with that vocabulary keeps skillsig
+composable.
+
+The cost of tar is that the digest doesn't enable
+fine-grained drift reporting (e.g. "file X changed since you
+pinned"). That's a feature we'd add via a separate command
+(`skillsig diff`) that reads two skill directories and emits a
+human-readable diff, not by changing the digest scheme.
+
+### Hidden files are excluded
+
+**Decision:** Any path component beginning with `.` is excluded
+from the digest.
+
+**Alternatives considered:**
+
+1. *Include everything in the directory.*
+2. *(Chosen) Exclude hidden files and directories.*
+
+**Reasoning:** `.git/`, `.vscode/`, `.DS_Store`, `.idea/`, `.envrc`
+— these are editor and VCS metadata. They don't survive `git
+clone` cleanly (depending on `.gitignore`), they vary across
+contributors, and they have no place in the trust envelope.
+
+Including them would mean the digest depends on whether the
+publisher had `.DS_Store` files lying around when they ran the
+release workflow. That's the opposite of mirror-stable.
+
+**Implications:** Genuinely-needed dotfiles in a skill (e.g. an
+intentional `.config` reference file) are not addressable by
+skillsig today. If that need arises, we'd add a `.skillsigignore`
+file with explicit-include rules. Until then, the convention is
+"don't put dotfiles in your skill."
+
+### Only the user-execute mode bit matters
+
+**Decision:** When building the deterministic tar, file mode is
+recorded as either `0o644` (default) or `0o755` (if the user-x
+bit was set). All other mode bits are stripped.
+
+**Alternatives considered:**
+
+1. *Record full mode bits (preserve group-x, other-x, sticky,
+   setuid, etc).*
+2. *Record no mode bits at all (everything is 0o644).*
+3. *(Chosen) Only the user-x bit, mapped to 0o755 vs 0o644.*
+
+**Reasoning:** Mode bits in a skill bundle exist for one reason:
+"this script needs to be executable." That's the user-x bit. The
+rest are filesystem ownership artifacts that vary across `umask`
+settings and don't survive Git anyway.
+
+If we recorded full mode bits, two byte-identical skills cloned
+on systems with different umasks would produce different
+digests. That's a regression on mirror-stability.
+
+If we recorded no mode bits, an attacker could swap a non-
+executable script for an executable one without changing the
+digest. That's a real attack surface — `cat` is fine,
+`#!/bin/bash; rm -rf /` with the executable bit set is not.
+
+The user-x bit is the only mode bit that meaningfully affects
+behavior, and `git update-index --chmod=+x` is the only `git`
+command that propagates a mode bit at all. So that's the bit we
+record.
+
+**Implications:** A skill that depends on group-only execution
+permissions (a *very* unusual case) is not properly addressable
+by skillsig. We'd revisit if a real use case appears.
+
+### Symlinks and non-regular files are rejected
+
+**Decision:** `DigestDir` returns an error if the directory
+contains a symlink or any non-regular file.
+
+**Alternatives considered:**
+
+1. *Resolve symlinks during the walk; include their target's
+   content.*
+2. *Record symlinks as their own entries with the link target as
+   payload.*
+3. *(Chosen) Reject the bundle outright.*
+
+**Reasoning:** A skill that depends on out-of-tree content (a
+symlink to `/etc/passwd`, say) is not content-addressable. There's
+no honest way to digest a directory whose meaning depends on the
+filesystem outside it.
+
+Resolving symlinks is the wrong choice because it converts an
+external reference into local content silently — an attacker who
+controls the symlink target controls the digest contents without
+the publisher noticing.
+
+Recording symlinks as link-target strings is the wrong choice
+because two different filesystems with different `/etc/passwd`
+contents would produce the same digest. The symlink string is
+not what the consumer actually runs.
+
+Rejecting outright forces skill authors to inline the dependency
+or restructure. Both are better than the alternative.
+
+---
+
+## Schema and tooling
+
+### YAML, not CUE or JSON
+
+**Decision:** Policy and lockfile are YAML.
+
+**Alternatives considered:**
+
+1. *CUE for schema-rich validation.*
+2. *JSON for tooling parity.*
+3. *(Chosen) YAML.*
+
+**Reasoning:** Familiarity. The audience for skillsig — DevOps and
+platform engineers — already authors policy YAML for Kubernetes
+admission, GitHub Actions workflows, and `cosign verify-blob`
+config. Adopting CUE forces them to learn a new language for a
+small primitive. Adopting JSON gives no advantage over YAML
+(YAML is a superset for our purposes) and worsens the human-
+edited experience (no comments).
+
+The schema validation we lose by not using CUE is replaced by
+`yaml.v3`'s `KnownFields(true)` mode (rejects unknown fields) and
+`policy.Load` / `lock.Load` doing structural validation by hand.
+We're not validating much — six or seven invariants per file —
+so the hand-written validator is a hundred lines and bullet-proof.
+
+**Implications:** If the policy schema grows substantially (say,
+beyond two dozen fields), revisit. CUE shines at large schemas.
+
+### `apiVersion: skillsig.dev/v1alpha1`
+
+**Decision:** Both files carry an `apiVersion` and `kind` header
+identifying them as skillsig artifacts. The version segment is
+`v1alpha1`.
+
+**Alternatives considered:**
+
+1. *No version header; just YAML.*
+2. *Major version only (`v1`).*
+3. *(Chosen) Kubernetes-style versioning (`v1alpha1` -> `v1beta1`
+   -> `v1`).*
+
+**Reasoning:** The Kubernetes-style versioning ladder is a
+well-understood convention in the audience that authors policies.
+"alpha1" tells the reader: this schema may break in
+backwards-incompatible ways, you should pin your CI to a specific
+skillsig version.
+
+The version is loud (rather than buried in a "minimum compatible
+version" footnote) so that anyone diffing a policy file sees the
+contract immediately.
+
+The `Load` functions reject any apiVersion they don't understand.
+A future `v1beta1` reader will refuse `v1alpha1` and vice versa.
+This is to prevent ambiguous behavior during transitions, at the
+cost of forcing a coordinated upgrade.
+
+**Implications:** When skillsig hits parity with cosign on
+identity matching and we add provenance support, that's the
+likely `v1beta1` boundary. Migration will be a one-time `skillsig
+policy migrate v1alpha1 v1beta1` command.
+
+### No `lock remove` command
+
+**Decision:** `skillsig lock add` exists. `skillsig lock remove`
+does not. Removing a pin is done by editing the YAML.
+
+**Alternatives considered:**
+
+1. *Implement `lock remove --ref`.*
+2. *(Chosen) Don't ship it; document the YAML edit.*
+
+**Reasoning:** Lockfile changes are a security review event. A CLI
+remove is a foot-gun: a script can quietly remove pins from the
+lockfile, making subsequent verifications less strict, with no
+diff to review. Editing the YAML by hand forces the change to
+appear in `git diff` exactly the way it should be reviewed.
+
+For skillsig users running adds in CI (e.g. nightly bot that
+re-pins), the same logic applies: an add-only API forces an
+explicit commit-and-PR step to remove. That matches the threat
+model.
+
+**Implications:** If a real workflow demands programmatic
+removal, we'll add it with `--require-confirmation` semantics.
+For now, the YAML-edit ergonomics are deliberate.
+
+### CLI shape: nouns then verbs
+
+**Decision:** `skillsig <noun> <verb>` (`skillsig lock add`,
+`skillsig policy init`), not `skillsig <verb> <noun>`
+(`skillsig add-lock`).
+
+**Alternatives considered:**
+
+1. *Verb-first, kebab-case nouns: `skillsig add-lock`,
+   `skillsig init-policy`.*
+2. *(Chosen) Noun-first hierarchical: `skillsig lock add`,
+   `skillsig policy init`.*
+
+**Reasoning:** The noun-first model is `kubectl` and `git`'s
+shape, both of which the audience uses daily. `kubectl create
+deployment` and `git remote add` follow the same pattern; users
+already have the muscle memory.
+
+It also scales better. Once `lock` is a noun, `lock list`,
+`lock add`, `lock remove`, `lock verify` all fit naturally without
+introducing new top-level CLI commands. Verb-first scales worse:
+each new verb-noun combo becomes a new top-level command.
+
+**Implications:** Tab completion needs to know about both levels;
+cobra handles this for free.
+
+---
+
+## Cross-cutting
+
+### SLSA support is deferred, not stubbed
+
+**Decision:** The policy schema accepts `provenance` blocks;
+the verifier sets `Subject.HasProvenance = false` unconditionally;
+any rule with a provenance block fails to match. No stub
+implementation that "looks like SLSA support" is provided.
+
+**Alternatives considered:**
+
+1. *Don't put `provenance` in the policy schema yet.*
+2. *Stub the SLSA decoder; populate `Subject.HasProvenance = true`
+   when a DSSE attestation exists, but don't actually parse the
+   builder/sourceRepo fields.*
+3. *(Chosen) Accept the schema fields; do not pretend the
+   verifier honors them.*
+
+**Reasoning:** We want the schema to be forward-stable. If
+authors write provenance rules now, those rules continue to make
+sense when SLSA support lands; they just become enforced rather
+than always-fail.
+
+We deliberately don't ship a stub. A stub that "looks like SLSA
+support" but doesn't actually constrain anything is worse than no
+support: a security reviewer reading a policy would assume the
+constraint is enforced, sign off, and ship.
+
+The contract is documented in `internal/verify/slsa.go` and
+`pipeline.md#whats-not-in-the-pipeline-yet`. Any rule with a
+`provenance:` block today rejects 100% of subjects, with a clear
+rejection reason ("rule requires provenance but none was
+attached").
+
+**Implications:** `slsa.go` is a planning document, not a stub.
+When SLSA support lands, it'll replace the planning text with the
+implementation in one PR.
+
+### No default trust root we control
+
+**Decision:** When `--trusted-root` is not passed, skillsig
+fetches the public sigstore TUF root via `root.FetchTrustedRoot()`.
+We do not ship a bundled trust root, do not run our own TUF
+repository, and do not host a fallback.
+
+**Alternatives considered:**
+
+1. *Bundle a snapshot of the sigstore TUF root in the binary.*
+2. *Run `tuf.skillsig.dev` as a fallback / mirror.*
+3. *(Chosen) Use the upstream sigstore TUF; let `--trusted-root`
+   override.*
+
+**Reasoning:** Owning a trust root is a serious operational
+commitment: TUF metadata expiration, threshold key management,
+incident response. We are not equipped to run this at the level
+of trust the audience expects.
+
+Bundling a snapshot is also bad: it gets stale, it requires
+reshipping on every TUF rotation, and a stale binary's signature
+checks fail mysteriously.
+
+Pointing at the upstream sigstore TUF is the same trust assumption
+every cosign user makes. If they trust cosign's defaults, they
+trust skillsig's defaults. If they don't, they bring a
+`trusted_root.json`.
+
+**Implications:** Air-gapped or compliance-bound users *must*
+pass `--trusted-root`. Documented in `claude-code-integration.md`
+and `workflows.md`.
+
+### Hooks are stable JSON; CLI output is not
+
+**Decision:** The JSON output of `skillsig verify --json` is a
+stable contract, versioned alongside the policy schema. The
+human-readable CLI text is not stable; it can change in any
+release.
+
+**Alternatives considered:**
+
+1. *Stable both.*
+2. *(Chosen) Stable JSON, mutable text.*
+
+**Reasoning:** Hook authors and CI systems parse JSON. Humans read
+text. The two audiences have different needs: JSON consumers want
+schema stability so their parsers don't break; humans want output
+that improves over time as we get better at presenting failure
+states.
+
+Treating the text output as stable would freeze the UX
+prematurely. Treating the JSON as unstable would leak schema
+churn into every CI pipeline that integrates skillsig.
+
+**Implications:** When we add a step to the pipeline (e.g. SLSA
+verification), the JSON gains a new entry in `Steps[]`; that's a
+backwards-compatible change. When we re-style the text rendering,
+no contract is broken.
+
+---
+
+## What we got wrong (so far)
+
+This section is intentionally empty as of v1alpha1. Decisions we
+end up reversing get logged here, with a pointer to the ADR-style
+PR that reverses them, so the project's mistakes are durable
+public knowledge.
