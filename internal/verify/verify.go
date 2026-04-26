@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/asn1"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -268,35 +269,14 @@ func digestRaw(d skill.Digest) ([]byte, error) {
 	if !strings.HasPrefix(s, "sha256:") {
 		return nil, fmt.Errorf("digest %q is not sha256-prefixed", s)
 	}
-	hex := s[len("sha256:"):]
-	if len(hex) != 64 {
-		return nil, fmt.Errorf("sha256 digest must be 64 hex chars, got %d", len(hex))
+	raw, err := hex.DecodeString(s[len("sha256:"):])
+	if err != nil {
+		return nil, fmt.Errorf("decode sha256 digest: %w", err)
 	}
-	out := make([]byte, 32)
-	for i := 0; i < 32; i++ {
-		hi, err := hexDigit(hex[2*i])
-		if err != nil {
-			return nil, err
-		}
-		lo, err := hexDigit(hex[2*i+1])
-		if err != nil {
-			return nil, err
-		}
-		out[i] = (hi << 4) | lo
+	if len(raw) != 32 {
+		return nil, fmt.Errorf("sha256 digest must be 32 bytes (64 hex chars), got %d", len(raw))
 	}
-	return out, nil
-}
-
-func hexDigit(c byte) (byte, error) {
-	switch {
-	case c >= '0' && c <= '9':
-		return c - '0', nil
-	case c >= 'a' && c <= 'f':
-		return c - 'a' + 10, nil
-	case c >= 'A' && c <= 'F':
-		return c - 'A' + 10, nil
-	}
-	return 0, fmt.Errorf("invalid hex digit %q", c)
+	return raw, nil
 }
 
 // extractSubject pulls the SAN URI and OIDC issuer out of a Fulcio leaf
