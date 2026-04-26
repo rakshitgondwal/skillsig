@@ -440,6 +440,63 @@ identity matching and we add provenance support, that's the
 likely `v1beta1` boundary. Migration will be a one-time `skillsig
 policy migrate v1alpha1 v1beta1` command.
 
+### The Kubernetes CRD shape is borrowed; the toolchain is not
+
+**Decision:** The policy and lockfile schemas use `apiVersion`,
+`kind`, `metadata`, and `spec` — the Kubernetes Custom Resource
+Definition shape. skillsig itself does not depend on Kubernetes,
+ship a CRD definition, run an operator, or implement
+`apply`/`get`/`delete` verbs.
+
+**Alternatives considered:**
+
+1. *Flat YAML with no header, like `.editorconfig` or
+   `.golangci.yml`.* Smallest surface.
+2. *Custom-shaped header (`version: 1`, no `kind`).* Slightly
+   tighter than the K8s shape, but bespoke.
+3. *Full CUE-based schema.* Type-safe, expressive, niche.
+4. *(Chosen) Kubernetes-CRD-shaped header (`apiVersion`, `kind`,
+   `metadata`, `spec`).*
+
+**Reasoning:** Five concrete benefits buy back the ~5 lines of
+header overhead per file:
+
+1. **In-band versioning that evolves cleanly.** `apiVersion:
+   skillsig.dev/v1alpha1` is a self-identifying contract. When
+   the schema moves to `v1beta1` or `v1`, an old reader sees a
+   version it doesn't understand and refuses with a clear error.
+   Without `apiVersion`, the only alternatives are silent breakage
+   on schema changes or adding a version field later as itself a
+   breaking change.
+
+2. **`kind` lets multiple object types coexist.** Today we have
+   `kind: Policy` and `kind: Lockfile`. If the project ever
+   supports multi-document YAML (`---` separator) or a
+   directory-of-policies merge layer, the parser routes by kind
+   without filename being load-bearing. Free future capability for
+   one line of header today.
+
+3. **Audience familiarity.** The people authoring skillsig
+   policies already author Kubernetes manifests, ArgoCD
+   applications, GitHub Actions workflows, and cosign verify
+   configs. The shape is muscle memory — `apiVersion`, `kind`,
+   `spec` parse instantly, signal "this is a versioned
+   configuration object, expect explicit validation, expect alpha
+   → beta → stable evolution." A custom shape would make readers
+   learn a skillsig-specific convention before parsing a 10-line
+   file.
+
+4. **Free interop with existing validation tooling.**
+   `kubeconform`, JSON Schema validators, and IDE plugins (the
+   YAML extension in VS Code, JetBrains') already render
+   `apiVersion`+`kind`+`spec` shapes with reasonable defaults.
+
+5. **`metadata.name` is genuinely useful.** Lets the author name
+   a policy independently of the filename. When `prod-policy.yaml`,
+   `staging-policy.yaml`, and `audit-policy.yaml` coexist,
+   `metadata.name` is what shows up in error messages, `policy
+   check` output, and (eventually) any inventory CLI.
+
 ### No `lock remove` command
 
 **Decision:** `skillsig lock add` exists. `skillsig lock remove`
