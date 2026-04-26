@@ -1,6 +1,7 @@
 package lock
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -49,14 +50,11 @@ func TestUpsertReplacesExisting(t *testing.T) {
 func TestLoad_RejectsWrongAPIVersion(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "skillsig.lock")
-	if err := writeFile(path, "apiVersion: skillsig.dev/v0\nkind: Lockfile\nskills: []\n"); err != nil {
+	body := []byte("apiVersion: skillsig.dev/v0\nkind: Lockfile\nskills: []\n")
+	if err := os.WriteFile(path, body, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Load(path); err == nil {
 		t.Fatal("expected apiVersion mismatch error")
 	}
-}
-
-func writeFile(path, body string) error {
-	return writeBytes(path, []byte(body))
 }
