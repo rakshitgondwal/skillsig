@@ -482,10 +482,6 @@ Kubernetes manifests," not as "skillsig requires Kubernetes."
   don't provide and get frustrated), the shape is reversible at
   `v1beta1` via a one-time migration command. Easier to remove
   ceremony than add it later.
-- Adopting the shape also commits us to the alpha → beta → stable
-  versioning ladder. We can't quietly change the schema; every
-  breaking change requires a new `apiVersion`. That's a feature,
-  not a cost.
 
 ### No `lock remove` command
 
