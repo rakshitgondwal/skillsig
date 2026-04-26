@@ -343,19 +343,18 @@ both for a "trusted" verdict when `requireLockfile: true` is set.
 
 ---
 
-## Where this matters most: infrastructure, not laptops
+## Where skills run in practice
 
-Skills are not just a personal-laptop concern. They run in five
-production deployment shapes, each with sharper consequences than
-running on a developer's machine.
+Skills run in several deployment shapes. Each comes with its own
+consequences when something goes wrong.
 
 ### 1. GitHub Actions via `claude-code-action`
 
-Anthropic ships an official GitHub Action that runs Claude Code
-inside CI on `pull_request`, `issues`, `issue_comment` events.
-Common uses: PR review automation, security scanning, dependency
-updates, test generation, documentation sync. The runner has access
-to `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, often AWS / GCP / database
+Anthropic ships an official GitHub Action that runs Claude Code on
+`pull_request`, `issues`, `issue_comment` events. Common uses: PR
+review automation, security scanning, dependency updates, test
+generation, documentation sync. The runner has access to
+`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, often AWS / GCP / database
 credentials.
 
 A compromised skill running here exfiltrates everything in scope.
@@ -364,12 +363,11 @@ against three vendors' agents in this exact deployment.
 
 ### 2. Anthropic-managed scheduled routines
 
-Anthropic ships "routines" — scheduled Claude runs on
-Anthropic-managed infrastructure that "keep running even when your
-computer is off." Use cases include morning PR reviews, overnight
-CI failure analysis, weekly dependency audits, doc syncs. Skills
-load and execute in this environment with whatever credentials the
-routine was given.
+Anthropic ships "routines" — scheduled Claude runs that "keep
+running even when your computer is off." Use cases include morning
+PR reviews, overnight CI failure analysis, weekly dependency
+audits, doc syncs. Skills load and execute with whatever
+credentials the routine was given.
 
 A compromised skill here is a persistent exfiltration channel that
 fires reliably without anyone noticing — nobody watches a routine's
@@ -384,7 +382,7 @@ orchestrator have *write* access to the repo via the bot's GitHub
 credentials.
 
 A compromised skill in this position commits malicious changes as
-legitimate PRs from your trusted bot, with the bot's signature on
+legitimate PRs from a trusted bot, with the bot's signature on
 them. The PRs get less human scrutiny than ones opened by strangers.
 
 ### 4. Infrastructure-deployment skills
@@ -395,31 +393,48 @@ real infrastructure. A compromised skill in this position translates
 directly into attacker-spawned cloud resources or destruction of
 production.
 
-### 5. Bot-style scheduled deployments
+### 5. Personal-machine installs
+
+The default deployment for most users: a skill cloned or downloaded
+into `~/.claude/skills/`, loaded automatically the next time Claude
+Code starts. The script bundle runs at the user's privilege level
+during ordinary use.
+
+A compromised skill here exfiltrates whatever the user's shell can
+reach: SSH keys, dotfiles, locally-checked-out source, in-progress
+work. The Snyk audit numbers at the top of this document are largely
+about this surface.
+
+### 6. Bot-style scheduled deployments
 
 End-to-end automation pipelines like *"From POC to Production:
 Automating Cloud Infrastructure Deployment with Claude Skills"*
 run on continuous integration runners or dedicated bot servers
 with broad service-account privileges.
 
-### Why infra deployments are sharper than laptops
+### Properties worth keeping in mind
 
-- **Broader credentials.** CI tokens, cloud keys, signing keys for
-  deployments. Vastly more sensitive than a developer's local env.
-- **Unsupervised execution.** Nobody is watching the terminal.
-- **Predictable schedule.** Predictable execution gives attackers a
-  reliable beachhead.
-- **Shared across an org.** One compromised skill in CI can affect
-  many downstream consumers.
-- **Trusted outputs.** A PR opened by your CI bot gets less scrutiny
-  than one from a stranger.
+- **Variable credentials.** Each surface comes with whatever secrets
+  its environment exposes — API keys, cloud tokens, signing keys,
+  user dotfiles. The blast radius scales with what's reachable from
+  the process at the moment a skill loads.
+- **Unsupervised execution.** Scheduled and triggered runs execute
+  with no human watching the terminal. Anomalies are caught only
+  when something visibly breaks downstream.
+- **Predictable triggers.** Recurring schedules and reliable event
+  triggers give an attacker a beachhead they can plan around.
+- **Shared usage.** One compromised skill loaded in an org's shared
+  CI or routine infrastructure affects every downstream consumer of
+  that workflow.
+- **Output trust.** A PR opened by an in-org bot, or a commit pushed
+  by a CI service account, tends to get less human scrutiny than
+  one from a stranger.
 
-The high-leverage skillsig integration is therefore *not* the
-personal-laptop install — it's the workflow YAML step that gates
-`claude-code-action` on a passing `skillsig verify`. Lockfile in
-the repo, policy in managed config, runner re-verifies on every CI
-invocation. Every skill that runs in privileged automation goes
-through the gate every time.
+The skillsig integration shape is the same across all of these
+surfaces: a `skillsig verify` step gating whatever loads the skill.
+The lockfile and policy live where the workflow can read them
+(repo, managed config, or `${SKILLSIG_HOME}` on a personal
+machine), and the verifier re-runs on every relevant load.
 
 ---
 

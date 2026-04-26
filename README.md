@@ -36,7 +36,7 @@ skillsig is that primitive.
 
 For the long-form case — concrete attack mechanics, named CVEs, why
 "I cloned it from GitHub" isn't sufficient, and where this matters
-most (CI runners, not personal laptops) — see [`docs/the-why.md`](./docs/the-why.md).
+most, see [`docs/the-why.md`](./docs/the-why.md).
 
 ## What skillsig is
 
