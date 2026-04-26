@@ -22,7 +22,7 @@ skills. It only verifies what something else produced.
 **Alternatives considered:**
 
 1. *Build skillsig as the full lifecycle: `pack`, `sign`, `push`,
-   `verify`.* The scope brief originally proposed this.
+   `verify`.*
 2. *Build only the packer, leave verification to cosign.*
 3. *(Chosen) Build only the verifier, lean on cosign for signing.*
 
@@ -50,8 +50,8 @@ sigstore TUF root. No private log infrastructure.
 
 **Alternatives considered:**
 
-1. *Run our own Rekor instance.* Required for SaaS pricing tiers,
-   and the original brief proposed it as a paid offering.
+1. *Run our own Rekor instance.* The path that would unlock a
+   commercial private-log offering for compliance-bound enterprises.
 2. *(Chosen) Reuse public Rekor; expose `--trusted-root` for orgs
    that already run their own.*
 
