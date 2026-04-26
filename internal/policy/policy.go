@@ -210,6 +210,25 @@ func (i Identity) validate() error {
 	if i.Issuer != "" && i.IssuerRegex != "" {
 		return fmt.Errorf("identity sets both issuer and issuerRegex; pick one")
 	}
+	if i.SAN == "" && i.SANRegex == "" {
+		return fmt.Errorf("identity must constrain SAN: set one of san or sanRegex")
+	}
+	if i.Issuer == "" && i.IssuerRegex == "" {
+		return fmt.Errorf("identity must constrain issuer: set one of issuer or issuerRegex")
+	}
+	return nil
+}
+
+func (p *Provenance) validate() error {
+	if p.Builder != "" && p.BuilderRegex != "" {
+		return fmt.Errorf("provenance sets both builder and builderRegex; pick one")
+	}
+	if p.SourceRepo != "" && p.SourceRepoRegex != "" {
+		return fmt.Errorf("provenance sets both sourceRepo and sourceRepoRegex; pick one")
+	}
+	if p.Builder == "" && p.BuilderRegex == "" && p.SourceRepo == "" && p.SourceRepoRegex == "" {
+		return fmt.Errorf("provenance block has no constraints; set at least one of builder, builderRegex, sourceRepo, sourceRepoRegex")
+	}
 	return nil
 }
 
@@ -246,6 +265,11 @@ func Parse(r io.Reader) (*Policy, error) {
 		}
 		if err := r.Identity.validate(); err != nil {
 			return nil, fmt.Errorf("rule %q: %w", r.Name, err)
+		}
+		if r.Provenance != nil {
+			if err := r.Provenance.validate(); err != nil {
+				return nil, fmt.Errorf("rule %q: %w", r.Name, err)
+			}
 		}
 	}
 	return &p, nil
