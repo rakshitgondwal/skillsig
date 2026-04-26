@@ -188,7 +188,7 @@ $ skillsig hook print --policy ~/.claude/skillsig.policy.yaml \
 Drop that under `hooks.PreToolUse` in your settings. Now any unverified
 skill is structurally unable to run.
 
-## Verification model: the five-step contract
+## Verification model: the seven-step contract
 
 Verification is a fixed-order pipeline. Each step either passes,
 short-circuits to a failure, or is skipped because its input was not
