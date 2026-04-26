@@ -548,12 +548,3 @@ churn into every CI pipeline that integrates skillsig.
 verification), the JSON gains a new entry in `Steps[]`; that's a
 backwards-compatible change. When we re-style the text rendering,
 no contract is broken.
-
----
-
-## What we got wrong (so far)
-
-This section is intentionally empty as of v1alpha1. Decisions we
-end up reversing get logged here, with a pointer to the ADR-style
-PR that reverses them, so the project's mistakes are durable
-public knowledge.
