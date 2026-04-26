@@ -248,33 +248,46 @@ that were a substring match. The fix is documented in
 `policy.md#regex-semantics` — add `.*` to either end if you really
 want substring behavior.
 
-### Fulcio-only, not key-based
+### Fulcio recommended; key-based supported (planned)
 
-**Decision:** Skill bundles must embed a Fulcio leaf certificate.
-Bundles that use raw key-based signing (`cosign sign-blob` without
-`--keyless`) are rejected with a clear error.
+**Decision:** Fulcio (keyless OIDC) is the recommended signing mode.
+The v1alpha1 verifier today only accepts bundles that embed a Fulcio
+leaf certificate; key-based bundles (`cosign sign-blob --key`) are
+rejected with a clear error. That restriction is planned to lift —
+key-based signing will be a documented opt-in, with the trade-offs
+called out so operators pick the mode knowingly. Implementation
+tracked in issue #81.
 
 **Alternatives considered:**
 
-1. *Accept either keyless (Fulcio) or key-based bundles.*
-2. *(Chosen) Reject key-based bundles with a clear error.*
+1. *Fulcio-only, permanently.*
+2. *Key-based-only, no Fulcio support.*
+3. *(Chosen) Recommend Fulcio; support both; document the trade-offs.*
 
-**Reasoning:** A policy is meaningless without an identity. With a
-raw key, the only thing skillsig could match against is "I have
-seen this public key before" — which is not a policy primitive
-worth the schema complexity. Key-based signing is also the
-primary footgun in software supply chain (lost keys, leaked keys,
-shared keys), and the entire reason Fulcio exists.
+**Reasoning:** A public-key fingerprint is a valid identity for an
+allowlist. Refusing to verify key-based bundles makes skillsig
+stricter than the engine it sits on (cosign supports both modes) and
+prices out audience members with existing KMS-backed signing flows
+who would otherwise adopt skillsig.
 
-If you genuinely want key-based skill signing — for an internal
-deployment without OIDC, say — the right path is to run your own
-Fulcio against your IdP and pass `--trusted-root` at your trust
-root. That keeps skillsig's policy semantics intact while letting
-you operate without the public sigstore.
+Fulcio remains the recommended default because of the security
+properties it brings: short-lived certs limit blast radius on key
+compromise, OIDC-anchored identity ties the signing event to a
+human or workflow, Rekor-anchored timestamps give a liveness signal,
+and certs rotate automatically per signing event. Those are reasons
+to *recommend* Fulcio strongly, not reasons to refuse the alternative.
 
-**Implications:** Documented as a hard error in
-`extractSubject`. We don't pretend to support key-based as a
-"degraded mode."
+**Implications:**
+
+- Today: `extractSubject` rejects bundles without a Fulcio leaf
+  cert. That gate is what flips when issue #81 ships.
+- Tomorrow: rules will gain an optional `key:` block alongside
+  `identity:`. The two are mutually exclusive within a single rule
+  but composable across rules in a policy.
+- The trade-offs of key-based signing (no short-lived cert, no
+  OIDC-anchored identity, no liveness signal, no automatic rotation)
+  will live in `policy.md` and the `policy init` wizard so operators
+  see them at the moment of authoring a key-based rule.
 
 ---
 
