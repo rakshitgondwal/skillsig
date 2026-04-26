@@ -399,6 +399,94 @@ identity matching and we add provenance support, that's the
 likely `v1beta1` boundary. Migration will be a one-time `skillsig
 policy migrate v1alpha1 v1beta1` command.
 
+### The Kubernetes CRD shape is borrowed; the toolchain is not
+
+**Decision:** The policy and lockfile schemas use `apiVersion`,
+`kind`, `metadata`, and `spec` — the Kubernetes Custom Resource
+Definition shape. skillsig itself does not depend on Kubernetes,
+ship a CRD definition, run an operator, or implement
+`apply`/`get`/`delete` verbs.
+
+**Alternatives considered:**
+
+1. *Flat YAML with no header, like `.editorconfig` or
+   `.golangci.yml`.* Smallest surface.
+2. *Custom-shaped header (`version: 1`, no `kind`).* Slightly
+   tighter than the K8s shape, but bespoke.
+3. *Full CUE-based schema.* Type-safe, expressive, niche.
+4. *(Chosen) Kubernetes-CRD-shaped header (`apiVersion`, `kind`,
+   `metadata`, `spec`).*
+
+**Reasoning:** Five concrete benefits buy back the ~5 lines of
+header overhead per file:
+
+1. **In-band versioning that evolves cleanly.** `apiVersion:
+   skillsig.dev/v1alpha1` is a self-identifying contract. When
+   the schema moves to `v1beta1` or `v1`, an old reader sees a
+   version it doesn't understand and refuses with a clear error.
+   Without `apiVersion`, the only alternatives are silent breakage
+   on schema changes or adding a version field later as itself a
+   breaking change.
+
+2. **`kind` lets multiple object types coexist.** Today we have
+   `kind: Policy` and `kind: Lockfile`. If the project ever
+   supports multi-document YAML (`---` separator) or a
+   directory-of-policies merge layer, the parser routes by kind
+   without filename being load-bearing. Free future capability for
+   one line of header today.
+
+3. **Audience familiarity.** The people authoring skillsig
+   policies already author Kubernetes manifests, ArgoCD
+   applications, GitHub Actions workflows, and cosign verify
+   configs. The shape is muscle memory — `apiVersion`, `kind`,
+   `spec` parse instantly, signal "this is a versioned
+   configuration object, expect explicit validation, expect alpha
+   → beta → stable evolution." A custom shape would make readers
+   learn a skillsig-specific convention before parsing a 10-line
+   file.
+
+4. **Free interop with existing validation tooling.**
+   `kubeconform`, JSON Schema validators, and IDE plugins (the
+   YAML extension in VS Code, JetBrains') already render
+   `apiVersion`+`kind`+`spec` shapes with reasonable defaults.
+
+5. **`metadata.name` is genuinely useful.** Lets the author name
+   a policy independently of the filename. When `prod-policy.yaml`,
+   `staging-policy.yaml`, and `audit-policy.yaml` coexist,
+   `metadata.name` is what shows up in error messages, `policy
+   check` output, and (eventually) any inventory CLI.
+
+What we explicitly did **not** take from Kubernetes:
+
+- No `CustomResourceDefinition` file — we don't ship one and don't
+  need one.
+- No operator, controller, or admission webhook.
+- No kubectl-style verbs (`apply`, `get`, `delete`) shipped today.
+- No `client-go` dependency; the binary stays small.
+- No `status` subresource — the file is config, not a controlled
+  object.
+
+The shape is API design we borrowed; the toolchain (etcd, the
+operator pattern, RBAC) is K8s-specific and not borrowed. A reader
+seeing `apiVersion: skillsig.dev/v1alpha1` should understand it as
+"this configuration object speaks the same dialect as your
+Kubernetes manifests," not as "skillsig requires Kubernetes."
+
+**Implications:**
+
+- A future skillsig user could legitimately use the policy YAML as
+  an actual Kubernetes Custom Resource without schema changes —
+  not a planned integration, but a free option.
+- If the K8s shape ever becomes actively confusing rather than
+  helpfully familiar (e.g. operators expect kubectl behaviour we
+  don't provide and get frustrated), the shape is reversible at
+  `v1beta1` via a one-time migration command. Easier to remove
+  ceremony than add it later.
+- Adopting the shape also commits us to the alpha → beta → stable
+  versioning ladder. We can't quietly change the schema; every
+  breaking change requires a new `apiVersion`. That's a feature,
+  not a cost.
+
 ### No `lock remove` command
 
 **Decision:** `skillsig lock add` exists. `skillsig lock remove`
