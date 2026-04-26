@@ -56,7 +56,7 @@ skillsig defends against:
 | Malicious author publishes a skill claiming to be from someone trusted | Signature verifies the publisher's OIDC identity against an allowlist |
 | Marketplace silently rewrites bytes during mirroring | Digest is recomputed from the artifact and compared against the lockfile |
 | Compromised signing key (re-issued cert under attacker control) | Lockfile pins the digest; a new artifact under the same identity won't match the pin |
-| Stale advisory: a skill becomes known-bad after install | Out of scope — see [`skillvex`](https://github.com/rakshitgondwal/skillsig#skillsig-isnt) (idea #2 in the source brief) |
+| Stale advisory: a skill becomes known-bad after install | Out of scope — that needs a continuously-updated advisory feed (an OSV/GHSA-equivalent for skills), which doesn't exist yet |
 | Malicious skill that *is* signed by a trusted publisher | Out of scope — that's a content-scanning problem (Snyk Agent Scan, Cisco Skill Scanner) |
 | Compromised TUF root | Out of scope — sigstore project's job |
 
@@ -70,8 +70,8 @@ skillsig does **not** defend against:
   The hook gates the install; once Claude Code is executing scripts,
   skillsig has no role.
 - Skill-on-skill prompt injection. Probabilistic detectors (Lasso,
-  MELON, Rebuff) and honeytokens (idea #9) are the right shape for
-  that.
+  MELON, Rebuff) and honeytoken/canary primitives are the right shape
+  for that.
 
 ## Trust roots
 
@@ -163,7 +163,7 @@ the canonical specs for precise treatments.
   parameters.
 - **VEX** — Vulnerability Exploitability eXchange. A format for
   publisher statements about whether a CVE actually affects an
-  artifact. Out of scope here; see the `skillvex` companion proposal.
+  artifact. Out of scope here.
 - **Subject** (skillsig term) — the runtime view a policy evaluates
   against: SAN, OIDC issuer, optionally builder/sourceRepo from SLSA.
   Defined in `internal/policy/policy.go`.
