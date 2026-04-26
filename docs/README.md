@@ -10,14 +10,15 @@ Read in order if you've never used the project. Skip around if you have.
 
 | # | File | Reading time | Answers |
 |---|------|--------------|---------|
-| 1 | [`concepts.md`](./concepts.md) | 8 min | What problem is being solved, what threat model is in scope, what the words mean |
-| 2 | [`architecture.md`](./architecture.md) | 6 min | How the codebase is laid out and where each responsibility lives |
-| 3 | [`pipeline.md`](./pipeline.md) | 8 min | What `skillsig verify` actually does, step by step |
-| 4 | [`workflows.md`](./workflows.md) | 6 min | What the CLI looks like for each persona — author, dev, admin |
-| 5 | [`policy.md`](./policy.md) | 5 min | Full reference for the policy YAML schema |
-| 6 | [`lockfile.md`](./lockfile.md) | 4 min | Full reference for the lockfile YAML schema |
-| 7 | [`claude-code-integration.md`](./claude-code-integration.md) | 6 min | How the PreToolUse hook works, what to put in `~/.claude/settings.json` |
-| 8 | [`design-decisions.md`](./design-decisions.md) | 15 min | An RFC-style record of every design choice and the reasoning behind it |
+| 1 | [`the-why.md`](./the-why.md) | 12 min | The long-form case for the project — real-world skill compromises, named CVEs, attack mechanics, where this matters most |
+| 2 | [`concepts.md`](./concepts.md) | 8 min | What problem is being solved, what threat model is in scope, what the words mean |
+| 3 | [`architecture.md`](./architecture.md) | 6 min | How the codebase is laid out and where each responsibility lives |
+| 4 | [`pipeline.md`](./pipeline.md) | 8 min | What `skillsig verify` actually does, step by step |
+| 5 | [`workflows.md`](./workflows.md) | 6 min | What the CLI looks like for each persona — author, dev, admin |
+| 6 | [`policy.md`](./policy.md) | 5 min | Full reference for the policy YAML schema |
+| 7 | [`lockfile.md`](./lockfile.md) | 4 min | Full reference for the lockfile YAML schema |
+| 8 | [`claude-code-integration.md`](./claude-code-integration.md) | 6 min | How the PreToolUse hook works, what to put in `~/.claude/settings.json` |
+| 9 | [`design-decisions.md`](./design-decisions.md) | 15 min | An RFC-style record of every design choice and the reasoning behind it |
 
 If you only have time for one file, read **`design-decisions.md`** —
 that's where the project's identity lives. Everything else is
