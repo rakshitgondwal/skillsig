@@ -138,3 +138,128 @@ func TestMatch_RegexIsAnchored(t *testing.T) {
 		t.Fatal("regex must be anchored; non-anchored match leaked through")
 	}
 }
+
+// The following tests cover issue #19: an unconstrained rule must not be
+// constructible through Parse, because matchString treats empty SAN /
+// regex as unconstrained and would match every signer. The contract is
+// enforced at Parse time so the matcher never sees such a rule.
+//
+// Each test asserts both that Parse returns an error AND that the error
+// message names the specific validation that should fire. A bare nil
+// check would pass on any regression (e.g. an unrelated parse error
+// firing before our validation), so tests pin the exact failure.
+
+func TestParse_RejectsRuleWithOmittedIdentity(t *testing.T) {
+	// The exact reproduction example from issue #19.
+	in := `
+apiVersion: skillsig.dev/v1alpha1
+kind: Policy
+spec:
+  rules:
+    - name: allow-everything
+`
+	_, err := Parse(strings.NewReader(in))
+	if err == nil {
+		t.Fatal("expected parse error for rule with omitted identity block")
+	}
+	if !strings.Contains(err.Error(), "must constrain SAN") {
+		t.Fatalf("expected SAN-constraint error, got: %v", err)
+	}
+}
+
+func TestParse_RejectsEmptyIdentityBlock(t *testing.T) {
+	in := `
+apiVersion: skillsig.dev/v1alpha1
+kind: Policy
+spec:
+  rules:
+    - name: allow-everything
+      identity: {}
+`
+	_, err := Parse(strings.NewReader(in))
+	if err == nil {
+		t.Fatal("expected parse error for rule with empty identity block")
+	}
+	if !strings.Contains(err.Error(), "must constrain SAN") {
+		t.Fatalf("expected SAN-constraint error, got: %v", err)
+	}
+}
+
+func TestParse_RejectsEmptyRegexStrings(t *testing.T) {
+	in := `
+apiVersion: skillsig.dev/v1alpha1
+kind: Policy
+spec:
+  rules:
+    - name: allow-everything
+      identity:
+        sanRegex: ""
+        issuerRegex: ""
+`
+	_, err := Parse(strings.NewReader(in))
+	if err == nil {
+		t.Fatal("expected parse error: empty regex strings are not valid constraints")
+	}
+	if !strings.Contains(err.Error(), "must constrain SAN") {
+		t.Fatalf("expected SAN-constraint error, got: %v", err)
+	}
+}
+
+func TestParse_RejectsIdentityWithOnlySAN(t *testing.T) {
+	in := `
+apiVersion: skillsig.dev/v1alpha1
+kind: Policy
+spec:
+  rules:
+    - name: san-only
+      identity:
+        sanRegex: "https://example.com/.*"
+`
+	_, err := Parse(strings.NewReader(in))
+	if err == nil {
+		t.Fatal("expected parse error: identity has SAN constraint but no issuer constraint")
+	}
+	if !strings.Contains(err.Error(), "must constrain issuer") {
+		t.Fatalf("expected issuer-constraint error, got: %v", err)
+	}
+}
+
+func TestParse_RejectsIdentityWithOnlyIssuer(t *testing.T) {
+	in := `
+apiVersion: skillsig.dev/v1alpha1
+kind: Policy
+spec:
+  rules:
+    - name: issuer-only
+      identity:
+        issuer: "https://accounts.google.com"
+`
+	_, err := Parse(strings.NewReader(in))
+	if err == nil {
+		t.Fatal("expected parse error: identity has issuer constraint but no SAN constraint")
+	}
+	if !strings.Contains(err.Error(), "must constrain SAN") {
+		t.Fatalf("expected SAN-constraint error, got: %v", err)
+	}
+}
+
+func TestParse_RejectsEmptyProvenanceBlock(t *testing.T) {
+	in := `
+apiVersion: skillsig.dev/v1alpha1
+kind: Policy
+spec:
+  rules:
+    - name: r
+      identity:
+        sanRegex: "https://example.com/.*"
+        issuer: "https://accounts.google.com"
+      provenance: {}
+`
+	_, err := Parse(strings.NewReader(in))
+	if err == nil {
+		t.Fatal("expected parse error for empty provenance block")
+	}
+	if !strings.Contains(err.Error(), "provenance block has no constraints") {
+		t.Fatalf("expected provenance-no-constraints error, got: %v", err)
+	}
+}
