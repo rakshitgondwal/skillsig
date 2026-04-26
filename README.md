@@ -34,6 +34,10 @@ skill and a policy file and get a yes/no, with reasons.
 
 skillsig is that primitive.
 
+For the long-form case — concrete attack mechanics, named CVEs, why
+"I cloned it from GitHub" isn't sufficient, and where this matters
+most (CI runners, not personal laptops) — see [`docs/the-why.md`](./docs/the-why.md).
+
 ## What skillsig is
 
 A small Go CLI with five subcommands:
