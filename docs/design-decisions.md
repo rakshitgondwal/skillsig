@@ -62,12 +62,6 @@ this professionally; skillsig the project does not need to. Orgs
 that already operate `rekor-tiles` for compliance can point us at
 their `trusted_root.json` and get the same UX.
 
-The commercial pitch — paid private logs for enterprises —
-*remains valid* but is not blocked on building the log layer
-ourselves. Future skillsig-as-a-service can package a hosted
-deployment of `rekor-tiles` + `fulcio` + the verifier, without
-forking trust-root infrastructure.
-
 ### skillsig is built on top of cosign, not in competition with it
 
 **Decision:** skillsig delegates all cryptographic work to
