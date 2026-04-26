@@ -339,33 +339,6 @@ or restructure. Both are better than the alternative.
 
 ## Schema and tooling
 
-### YAML, not CUE or JSON
-
-**Decision:** Policy and lockfile are YAML.
-
-**Alternatives considered:**
-
-1. *CUE for schema-rich validation.*
-2. *JSON for tooling parity.*
-3. *(Chosen) YAML.*
-
-**Reasoning:** Familiarity. The audience for skillsig — DevOps and
-platform engineers — already authors policy YAML for Kubernetes
-admission, GitHub Actions workflows, and `cosign verify-blob`
-config. Adopting CUE forces them to learn a new language for a
-small primitive. Adopting JSON gives no advantage over YAML
-(YAML is a superset for our purposes) and worsens the human-
-edited experience (no comments).
-
-The schema validation we lose by not using CUE is replaced by
-`yaml.v3`'s `KnownFields(true)` mode (rejects unknown fields) and
-`policy.Load` / `lock.Load` doing structural validation by hand.
-We're not validating much — six or seven invariants per file —
-so the hand-written validator is a hundred lines and bullet-proof.
-
-**Implications:** If the policy schema grows substantially (say,
-beyond two dozen fields), revisit. CUE shines at large schemas.
-
 ### `apiVersion: skillsig.dev/v1alpha1`
 
 **Decision:** Both files carry an `apiVersion` and `kind` header
@@ -423,32 +396,6 @@ model.
 **Implications:** If a real workflow demands programmatic
 removal, we'll add it with `--require-confirmation` semantics.
 For now, the YAML-edit ergonomics are deliberate.
-
-### CLI shape: nouns then verbs
-
-**Decision:** `skillsig <noun> <verb>` (`skillsig lock add`,
-`skillsig policy init`), not `skillsig <verb> <noun>`
-(`skillsig add-lock`).
-
-**Alternatives considered:**
-
-1. *Verb-first, kebab-case nouns: `skillsig add-lock`,
-   `skillsig init-policy`.*
-2. *(Chosen) Noun-first hierarchical: `skillsig lock add`,
-   `skillsig policy init`.*
-
-**Reasoning:** The noun-first model is `kubectl` and `git`'s
-shape, both of which the audience uses daily. `kubectl create
-deployment` and `git remote add` follow the same pattern; users
-already have the muscle memory.
-
-It also scales better. Once `lock` is a noun, `lock list`,
-`lock add`, `lock remove`, `lock verify` all fit naturally without
-introducing new top-level CLI commands. Verb-first scales worse:
-each new verb-noun combo becomes a new top-level command.
-
-**Implications:** Tab completion needs to know about both levels;
-cobra handles this for free.
 
 ---
 
