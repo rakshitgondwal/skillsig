@@ -553,7 +553,40 @@ no contract is broken.
 
 ## What we got wrong (so far)
 
-This section is intentionally empty as of v1alpha1. Decisions we
-end up reversing get logged here, with a pointer to the ADR-style
-PR that reverses them, so the project's mistakes are durable
-public knowledge.
+Decisions we end up reversing get logged here, with a pointer to
+the issue or PR that captures the reversal, so the project's
+mistakes are durable public knowledge.
+
+### Fulcio-only restriction is being lifted (issue #81)
+
+The `Fulcio-only, not key-based` entry above defends the rejection
+of key-based signed bundles on purist grounds: keys are
+footgun-shaped, Fulcio's short-lived certs are better,
+"run your own Fulcio" is the escape hatch.
+
+That argument doesn't hold up against the audience reality:
+
+- Many internal platform teams have existing KMS-backed signing
+  infrastructure (`cosign sign-blob --key`) and a working CI flow
+  built around it. Forcing them to migrate to Fulcio + OIDC just to
+  use skillsig is weeks of platform work for a verification gate.
+- The "run your own Fulcio against an internal IdP" recommendation
+  is honest about the path but unrealistic in cost. Most teams
+  abandon skillsig before doing that work.
+- Refusing to verify key-based bundles makes skillsig *stricter*
+  than the engine it sits on (cosign supports both signing modes).
+- A public-key fingerprint *is* a valid identity for an allowlist.
+  The original argument quietly conflated "identity" with "OIDC
+  subject"; that's not the same thing.
+
+The reversal: Fulcio remains the recommended default, but
+key-based bundles will be supported as a documented opt-in via a
+new `key:` rule block. Trade-offs (no short-lived cert, no
+OIDC-anchored identity, no liveness signal, no automatic rotation)
+will be called out in `policy.md` and the README so operators pick
+the mode with eyes open.
+
+Implementation tracked in issue #81. The "Fulcio-only, not
+key-based" entry above will be rewritten when that issue lands —
+both to flip the decision and to fold the trade-off discussion
+into the canonical reasoning.
