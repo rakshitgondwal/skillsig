@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
@@ -94,7 +93,7 @@ func newLockListCmd() *cobra.Command {
 
 func loadOrInit(path string) (*lock.Lockfile, error) {
 	lf, err := lock.Load(path)
-	if errors.Is(err, fs.ErrNotExist) || (err != nil && os.IsNotExist(err)) {
+	if errors.Is(err, fs.ErrNotExist) {
 		return &lock.Lockfile{APIVersion: lock.APIVersion, Kind: lock.Kind}, nil
 	}
 	if err != nil {
