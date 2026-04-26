@@ -38,18 +38,25 @@ Append the printed object to your settings.json under "hooks.PreToolUse".`,
 			if policyPath == "" {
 				return fmt.Errorf("--policy is required")
 			}
-			cmdline := []string{"skillsig", "verify", "--policy", policyPath}
+			// Operator-supplied paths are single-quoted so embedded
+			// metacharacters (spaces, ;, |, &, $, backtick) are taken as
+			// literal bytes by the shell. The `--` separator stops cobra
+			// from interpreting a tool-input path that happens to start
+			// with `-` as a flag. The variable expansion is double-quoted
+			// so the shell preserves whitespace and metacharacters when
+			// expanding $CLAUDE_TOOL_INPUT_PATH at hook-fire time.
+			parts := []string{"skillsig", "verify", "--policy", shellQuote(policyPath)}
 			if lockPath != "" {
-				cmdline = append(cmdline, "--lockfile", lockPath)
+				parts = append(parts, "--lockfile", shellQuote(lockPath))
 			}
-			cmdline = append(cmdline, "$CLAUDE_TOOL_INPUT_PATH")
+			parts = append(parts, "--", `"$CLAUDE_TOOL_INPUT_PATH"`)
 
 			fragment := hookFragment{
 				Matcher: matcher{ToolName: "Read|Bash|Edit", PathStartsWith: skillsRoot},
 				Hooks: []hookEntry{
 					{
 						Type:    "command",
-						Command: strings.Join(cmdline, " "),
+						Command: strings.Join(parts, " "),
 					},
 				},
 			}
@@ -77,4 +84,15 @@ type matcher struct {
 type hookEntry struct {
 	Type    string `json:"type"`
 	Command string `json:"command"`
+}
+
+// shellQuote returns s wrapped in POSIX-shell single quotes. Inside
+// single quotes the shell takes every character literally, except for
+// another single quote which closes the quoted string. We handle that
+// case with the standard close-quote / escaped-quote / reopen-quote
+// pattern: '\''.
+//
+// Example: bob's policy.yaml -> 'bob'\''s policy.yaml'
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
