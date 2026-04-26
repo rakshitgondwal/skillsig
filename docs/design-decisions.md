@@ -68,6 +68,80 @@ ourselves. Future skillsig-as-a-service can package a hosted
 deployment of `rekor-tiles` + `fulcio` + the verifier, without
 forking trust-root infrastructure.
 
+### skillsig is built on top of cosign, not in competition with it
+
+**Decision:** skillsig delegates all cryptographic work to
+sigstore-go, the same library cosign uses internally. It does not
+re-implement signature verification, trust-root handling, or
+transparency-log inclusion checking. It adds an audience-specific
+layer above that engine.
+
+**Alternatives considered:**
+
+1. *Tell operators to use `cosign verify-blob` directly and wrap
+   it in shell scripts to handle skill directories, lockfiles, and
+   disjunctive policies.*
+2. *Re-implement signature verification in skillsig, controlling
+   the entire trust path independently of sigstore-go.*
+3. *(Chosen) Use sigstore-go for the engine; build skillsig as the
+   audience-specific layer.*
+
+**Reasoning:** cosign is a low-level toolkit. Its audience is
+anyone who wants to sign or verify anything, and its flag surface
+reflects that. To verify a Claude Code skill with cosign alone, an
+operator would need to:
+
+- Decide how to canonicalise a skill directory into a signable byte
+  sequence (cosign signs files, not directories — implicit
+  canonicalisation footgun, with no shared standard for what the
+  bytes are).
+- Roll their own digest-pinning layer; cosign has no lockfile
+  concept.
+- Express disjunctive policies (trust X OR Y OR Z) by chaining
+  invocations of `cosign verify-blob` with shell `||` — fragile,
+  no rule names in error output.
+- Plumb the result into the Claude Code hook surface, which cosign
+  doesn't know about.
+
+Each of those is bespoke wrapper code per organisation. Together
+they are several weeks of one-off integration producing a custom
+solution per org, with no shared standard for "skill digest"
+emerging. skillsig pre-bakes the answers in five places: the
+digest contract (`internal/skill`), the lockfile schema
+(`internal/lock`), the disjunctive policy schema
+(`internal/policy`), the hook integration (`skillsig hook print`),
+and a CLI surface tuned for Claude Code admins instead of for
+sigstore experts.
+
+The pattern matches existing audience-specific wrappers around
+sigstore: `gh attestation verify` (GitHub-shaped), the Sigstore
+policy-controller (Kubernetes-shaped), `slsa-verifier`
+(SLSA-shaped). Each uses sigstore-go (or libcosign) for the engine
+and tunes the surface to one audience. skillsig is the
+Claude-Code-skill-shaped instance of that pattern.
+
+Re-implementing signature verification in-house was rejected
+because it duplicates audited cryptographic code for no benefit.
+The crypto is not the value; the audience-shaped surface is.
+
+**Implications:**
+
+- We track sigstore-go upstream. If it ships a richer policy
+  matcher with structured failure reasons, we revisit decisions
+  made because the library did not yet expose what we needed (e.g.
+  the "identity matching lives in skillsig" decision below).
+- We do not ship our own trust root, transparency log, or crypto
+  code. If sigstore breaks, skillsig breaks. We accept that
+  coupling because the alternative is reimplementing
+  security-critical code the broader community has already
+  audited.
+- The five things skillsig adds (digest contract, lockfile,
+  disjunctive policy, hook integration, audience surface) define
+  the value proposition. If any of them ceases to be
+  skillsig-unique — e.g. if cosign grows native directory signing —
+  that piece becomes redundant and should be cut, not preserved
+  for legacy reasons.
+
 ---
 
 ## Cryptographic model
