@@ -456,33 +456,6 @@ header overhead per file:
    `metadata.name` is what shows up in error messages, `policy
    check` output, and (eventually) any inventory CLI.
 
-What we explicitly did **not** take from Kubernetes:
-
-- No `CustomResourceDefinition` file — we don't ship one and don't
-  need one.
-- No operator, controller, or admission webhook.
-- No kubectl-style verbs (`apply`, `get`, `delete`) shipped today.
-- No `client-go` dependency; the binary stays small.
-- No `status` subresource — the file is config, not a controlled
-  object.
-
-The shape is API design we borrowed; the toolchain (etcd, the
-operator pattern, RBAC) is K8s-specific and not borrowed. A reader
-seeing `apiVersion: skillsig.dev/v1alpha1` should understand it as
-"this configuration object speaks the same dialect as your
-Kubernetes manifests," not as "skillsig requires Kubernetes."
-
-**Implications:**
-
-- A future skillsig user could legitimately use the policy YAML as
-  an actual Kubernetes Custom Resource without schema changes —
-  not a planned integration, but a free option.
-- If the K8s shape ever becomes actively confusing rather than
-  helpfully familiar (e.g. operators expect kubectl behaviour we
-  don't provide and get frustrated), the shape is reversible at
-  `v1beta1` via a one-time migration command. Easier to remove
-  ceremony than add it later.
-
 ### No `lock remove` command
 
 **Decision:** `skillsig lock add` exists. `skillsig lock remove`
