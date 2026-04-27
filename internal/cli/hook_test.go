@@ -212,3 +212,157 @@ spec:
 		})
 	}
 }
+
+// TestHookPrint_FailClosedOnConfigErrors covers the fail-open scenarios
+// flagged in PR #95 review: when --hook-mode is wired up with a
+// broken --policy or --lockfile path, hook-mode must fail CLOSED
+// (exit 2 = block) for in-scope skill operations, and must lazy-load
+// (so out-of-scope tool calls aren't disturbed by the broken paths).
+//
+// Returning through cobra's normal error path would exit 1 — and per
+// https://code.claude.com/docs/en/hooks, "Claude Code treats exit code
+// 1 as a non-blocking error and proceeds with the action." Exit 1 in
+// hook context = silent fail-open. The previous version of this PR
+// had three such paths (policy load, lockfile load, verify pipeline);
+// every one now exits 2 explicitly.
+func TestHookPrint_FailClosedOnConfigErrors(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires POSIX sh + go build")
+	}
+
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "skillsig")
+	build := exec.Command("go", "build", "-o", bin, "../../cmd/skillsig")
+	build.Stderr = os.Stderr
+	if err := build.Run(); err != nil {
+		t.Fatalf("go build: %v", err)
+	}
+
+	skillsRoot := filepath.Join(dir, "skills")
+	skill := filepath.Join(skillsRoot, "my-skill")
+	if err := os.MkdirAll(skill, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skill, "SKILL.md"), []byte("# x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(skill, "scripts", "install.sh")
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outsidePath := filepath.Join(dir, "elsewhere.txt")
+
+	type scenario struct {
+		name         string
+		hookArgs     []string // additional args to skillsig hook print beyond --skills-root
+		event        string
+		expectedExit int
+		stderrSubstr string
+	}
+
+	missingPolicy := filepath.Join(dir, "does-not-exist-policy.yaml")
+	missingLockfile := filepath.Join(dir, "does-not-exist-lock.yaml")
+	validPolicy := filepath.Join(dir, "policy.yaml")
+	if err := os.WriteFile(validPolicy, []byte(`apiVersion: skillsig.dev/v1alpha1
+kind: Policy
+spec:
+  rules:
+    - name: r
+      identity:
+        sanRegex: "https://github\\.com/anthropics/.*"
+        issuer: "https://token.actions.githubusercontent.com"
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	scenarios := []scenario{
+		{
+			// In-scope skill + missing policy file → block (exit 2).
+			// Without the fix this would cobra-error and exit 1 (allow).
+			name: "in-scope-broken-policy-blocks",
+			hookArgs: []string{
+				"--policy", missingPolicy,
+				"--lockfile", "",
+			},
+			event:        fmt.Sprintf(`{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":%q}}`, target),
+			expectedExit: 2,
+			stderrSubstr: "load policy",
+		},
+		{
+			// In-scope skill + missing lockfile file → block (exit 2).
+			// Without the fix this would cobra-error and exit 1.
+			name: "in-scope-broken-lockfile-blocks",
+			hookArgs: []string{
+				"--policy", validPolicy,
+				"--lockfile", missingLockfile,
+			},
+			event:        fmt.Sprintf(`{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":%q}}`, target),
+			expectedExit: 2,
+			stderrSubstr: "load lockfile",
+		},
+		{
+			// Out-of-scope path + missing policy → silent allow.
+			// Lazy loading: policy is never opened because the path
+			// doesn't fall under skills-root.
+			name: "out-of-scope-broken-policy-allows",
+			hookArgs: []string{
+				"--policy", missingPolicy,
+				"--lockfile", "",
+			},
+			event:        fmt.Sprintf(`{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":%q}}`, outsidePath),
+			expectedExit: 0,
+		},
+		{
+			// Out-of-scope path + missing lockfile → silent allow.
+			name: "out-of-scope-broken-lockfile-allows",
+			hookArgs: []string{
+				"--policy", validPolicy,
+				"--lockfile", missingLockfile,
+			},
+			event:        fmt.Sprintf(`{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":%q}}`, outsidePath),
+			expectedExit: 0,
+		},
+		{
+			// Non-path tool (Bash) + missing policy → silent allow.
+			// Verifies lazy loading isn't tool-name-dependent.
+			name: "bash-broken-policy-allows",
+			hookArgs: []string{
+				"--policy", missingPolicy,
+				"--lockfile", "",
+			},
+			event:        `{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"npm test"}}`,
+			expectedExit: 0,
+		},
+	}
+
+	for _, tc := range scenarios {
+		t.Run(tc.name, func(t *testing.T) {
+			args := append([]string{"--skills-root", skillsRoot}, tc.hookArgs...)
+			f := mustHookFragment(t, args...)
+			shellCmd := f.Hooks[0].Command
+
+			c := exec.Command("/bin/sh", "-c", shellCmd)
+			c.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"))
+			c.Stdin = strings.NewReader(tc.event)
+			var stderr bytes.Buffer
+			c.Stderr = &stderr
+			err := c.Run()
+
+			gotExit := 0
+			if exitErr, ok := err.(*exec.ExitError); ok {
+				gotExit = exitErr.ExitCode()
+			} else if err != nil {
+				t.Fatalf("unexpected run error: %v\nstderr: %s", err, stderr.String())
+			}
+			if gotExit != tc.expectedExit {
+				t.Fatalf("exit code = %d, want %d\nstderr: %s", gotExit, tc.expectedExit, stderr.String())
+			}
+			if tc.stderrSubstr != "" && !strings.Contains(stderr.String(), tc.stderrSubstr) {
+				t.Fatalf("stderr does not contain %q\nstderr: %s", tc.stderrSubstr, stderr.String())
+			}
+		})
+	}
+}

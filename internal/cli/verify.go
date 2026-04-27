@@ -64,6 +64,18 @@ Claude Code interprets as "block the tool call".`,
 			return cobra.ExactArgs(1)(cmd, args)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if hookMode {
+				return runHookMode(cmd, hookModeOpts{
+					policyPath:  policyPath,
+					bundlePath:  bundlePath,
+					lockPath:    lockPath,
+					ref:         ref,
+					trustedRoot: trustedRoot,
+					skipSig:     skipSig,
+					skillsRoot:  skillsRoot,
+				})
+			}
+
 			if policyPath == "" {
 				return fmt.Errorf("--policy is required")
 			}
@@ -71,28 +83,8 @@ Claude Code interprets as "block the tool call".`,
 			if err != nil {
 				return err
 			}
-
-			var skillDir string
-			if hookMode {
-				if skillsRoot == "" {
-					skillsRoot = defaultSkillsRoot
-				}
-				d, ok, err := resolveHookSkillDir(cmd.InOrStdin(), skillsRoot)
-				if err != nil {
-					return err
-				}
-				if !ok {
-					// Not a skill operation. Silent allow — exit 0 so
-					// Claude Code proceeds with the original tool call.
-					return nil
-				}
-				skillDir = d
-			} else {
-				skillDir = args[0]
-			}
-
 			req := verify.Request{
-				SkillDir:        skillDir,
+				SkillDir:        args[0],
 				BundlePath:      bundlePath,
 				Policy:          pol,
 				Ref:             ref,
@@ -110,15 +102,6 @@ Claude Code interprets as "block the tool call".`,
 			res, err := verify.Verify(context.Background(), req)
 			if err != nil {
 				return err
-			}
-
-			if hookMode {
-				if !res.Trusted() {
-					renderText(cmd.ErrOrStderr(), res)
-					fmt.Fprintf(cmd.ErrOrStderr(), "skill at %s is not trusted by policy\n", skillDir)
-					os.Exit(blockExitCode)
-				}
-				return nil
 			}
 
 			if jsonOutput {
@@ -141,6 +124,91 @@ Claude Code interprets as "block the tool call".`,
 	cmd.Flags().BoolVar(&hookMode, "hook-mode", false, "consume Claude Code PreToolUse JSON on stdin; suitable for hooks")
 	cmd.Flags().StringVar(&skillsRoot, "skills-root", "", "directory under which to gate verification when --hook-mode is set (default "+defaultSkillsRoot+")")
 	return cmd
+}
+
+// hookModeOpts bundles the verify flags relevant to hook-mode so the
+// dispatcher can call runHookMode without a long parameter list.
+type hookModeOpts struct {
+	policyPath  string
+	bundlePath  string
+	lockPath    string
+	ref         string
+	trustedRoot string
+	skipSig     bool
+	skillsRoot  string
+}
+
+// runHookMode is the verify entry point used when --hook-mode is set.
+//
+// Order matters: scope resolution runs FIRST, before any
+// policy/lockfile loading. That is deliberate — Claude Code treats
+// exit code 1 as non-blocking and proceeds with the tool call (per
+// https://code.claude.com/docs/en/hooks), so a fail-open path here
+// would silently weaken the gate to a no-op for in-scope skill
+// operations. The contract:
+//
+//   - Out-of-scope tool calls → silent allow (exit 0). Reached without
+//     touching the policy or lockfile, so a broken --policy or
+//     --lockfile path doesn't leak hook errors onto unrelated tool
+//     calls.
+//   - In-scope skill identified → from this point every failure path
+//     is fail-closed via os.Exit(blockExitCode). We never return
+//     through cobra's normal error path, because that exits 1 and
+//     the tool would proceed unverified.
+func runHookMode(cmd *cobra.Command, o hookModeOpts) error {
+	if o.skillsRoot == "" {
+		o.skillsRoot = defaultSkillsRoot
+	}
+
+	skillDir, inScope, err := resolveHookSkillDir(cmd.InOrStdin(), o.skillsRoot)
+	if err != nil {
+		// Malformed stdin: cannot determine whether the call is
+		// in-scope, so fail closed.
+		fmt.Fprintf(cmd.ErrOrStderr(), "skillsig: %v\n", err)
+		os.Exit(blockExitCode)
+	}
+	if !inScope {
+		return nil
+	}
+
+	if o.policyPath == "" {
+		fmt.Fprintf(cmd.ErrOrStderr(), "skillsig: --policy is required to verify skill at %s\n", skillDir)
+		os.Exit(blockExitCode)
+	}
+	pol, err := policy.Load(o.policyPath)
+	if err != nil {
+		fmt.Fprintf(cmd.ErrOrStderr(), "skillsig: load policy: %v\n", err)
+		os.Exit(blockExitCode)
+	}
+
+	req := verify.Request{
+		SkillDir:        skillDir,
+		BundlePath:      o.bundlePath,
+		Policy:          pol,
+		Ref:             o.ref,
+		TrustedRootPath: o.trustedRoot,
+		SkipSignature:   o.skipSig,
+	}
+	if o.lockPath != "" {
+		lf, err := lock.Load(o.lockPath)
+		if err != nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "skillsig: load lockfile: %v\n", err)
+			os.Exit(blockExitCode)
+		}
+		req.Lockfile = lf
+	}
+
+	res, err := verify.Verify(context.Background(), req)
+	if err != nil {
+		fmt.Fprintf(cmd.ErrOrStderr(), "skillsig: verify: %v\n", err)
+		os.Exit(blockExitCode)
+	}
+	if !res.Trusted() {
+		renderText(cmd.ErrOrStderr(), res)
+		fmt.Fprintf(cmd.ErrOrStderr(), "skill at %s is not trusted by policy\n", skillDir)
+		os.Exit(blockExitCode)
+	}
+	return nil
 }
 
 // hookEvent is the subset of Claude Code's PreToolUse JSON we care
