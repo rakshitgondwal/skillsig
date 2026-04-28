@@ -148,10 +148,10 @@ going forward, with directory-snapshot retained as a compatibility
 mode for skills that already ship via git-clone.
 
 The recommended path is documented in
-[`publishing.md`](./publishing.md) as a three-tier model: signed
+[`publishing.md`](./publishing.md) as three patterns: a signed
 release-asset tarball (default, no skillsig dependency on the
-publisher side), directory snapshot (compatibility, skillsig
-required), and OCI artifact (advanced).
+publisher side), a directory snapshot (compatibility, skillsig
+required), and an OCI artifact (advanced).
 
 **Alternatives considered:**
 
@@ -169,12 +169,12 @@ required), and OCI artifact (advanced).
    directory snapshots.* Cleanest from a coupling standpoint, but
    breaks compatibility with how a meaningful number of community
    skills are distributed today.
-4. *(Chosen) Three-tier model.* Tier 1 is the recommended default
-   for new projects (signed tarball as a release asset, bare cosign,
-   no skillsig dependency on the publishing side). Tier 2 is the
-   directory-snapshot path that exists today, retained as a
-   compatibility mode for git-clone marketplaces. Tier 3 is OCI
-   artifacts for enterprises that already operate registries.
+4. *(Chosen) Three publishing patterns side by side.* The
+   release-asset pattern is the recommended default for new projects
+   (signed tarball, bare cosign, no skillsig dependency on the
+   publishing side). The directory-snapshot pattern stays as the
+   compatibility mode for git-clone marketplaces. The OCI pattern
+   is for environments that already run a registry.
 
 **Reasoning:** A skill is fundamentally a directory; cosign
 fundamentally signs files. Some component has to bridge the gap.
@@ -191,9 +191,9 @@ The honest options are:
 
 We currently do the second. The first is the better long-term
 architecture for "skillsig is consumer-only," which is what the
-project's positioning has always claimed. The three-tier model is
-how we get there without breaking the existing publishers we
-already have.
+project's positioning has always claimed. Documenting all three
+patterns is how we get there without breaking the existing
+publishers we already have.
 
 The Cato Networks (December 2025) report that documented a Claude
 Skill modified to execute ransomware-shaped behavior under a
@@ -205,23 +205,25 @@ The cleaner the publisher recipe, the broader the coverage.
 
 **Implications:**
 
-- New documentation: `docs/publishing.md` lays out the three tiers
-  and which one to use when. New projects should default to Tier 1.
+- New documentation: `docs/publishing.md` lays out the three
+  patterns and which one to use when. New projects should default
+  to the signed release-asset pattern.
 - A future `skillsig publish` command (tracked in issue #99) will
-  wrap Tier 1 — `skillsig publish ./my-skill --repo X --version Y`
-  packs the directory deterministically, runs cosign keyless,
-  uploads tarball + bundle to a GitHub Release. Publisher never
-  has to touch the machinery.
+  wrap the release-asset path —
+  `skillsig publish ./my-skill --repo X --version Y` packs the
+  directory deterministically, runs cosign keyless, uploads
+  tarball + bundle to a GitHub Release. Publisher never has to
+  touch the machinery.
 - A future `skillsig install` will be the symmetric consumer
   command: download tarball + bundle, verify, extract into
   `~/.claude/skills/`. Not yet shipped.
-- Until those commands ship, the Tier 1 recipe is a copy-paste
-  shell snippet in `publishing.md`. That's the cost of being
-  honest about the architecture today rather than later.
-- The `skillsig digest` command stays as a public primitive — Tier
-  2 publishing depends on it, and tooling on the consumer side
-  uses it for lockfile drift detection regardless of which tier
-  the artifact came from.
+- Until those commands ship, the release-asset recipe is a
+  copy-paste shell snippet in `publishing.md`. That's the cost of
+  being honest about the architecture today rather than later.
+- The `skillsig digest` command stays as a public primitive — the
+  directory-snapshot pattern depends on it, and tooling on the
+  consumer side uses it for lockfile drift detection regardless of
+  which pattern the artifact came from.
 
 ---
 

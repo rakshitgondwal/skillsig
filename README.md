@@ -63,10 +63,11 @@ today.
   publishing patterns (signed release tarball, directory snapshot,
   OCI artifact) — see [`docs/publishing.md`](./docs/publishing.md)
   for which one to use when. The recommended default for new
-  projects (Tier 1) uses bare cosign with no skillsig dependency on
-  the publishing side; existing git-clone-distributed skills can use
-  Tier 2 (directory snapshot) which does require `skillsig digest`
-  on the publishing side and is documented as a compatibility path.
+  projects (a signed release tarball) uses bare cosign with no
+  skillsig dependency on the publishing side; existing
+  git-clone-distributed skills can use the directory-snapshot pattern,
+  which does require `skillsig digest` on the publishing side and is
+  documented as a compatibility path.
 - **Not a registry.** We don't host or mirror skills. Bring your own
   source: a local directory, a checked-out GitHub repo, an OCI ref
   (planned).
