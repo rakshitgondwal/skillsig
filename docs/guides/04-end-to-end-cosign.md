@@ -229,7 +229,7 @@ $ skillsig verify my-skill --policy my-policy.yaml --bundle my-skill.sigstore.js
   ✓ digest       sha256:<a-different-hash>
   ✓ bundle       my-skill.sigstore.json
   ✓ bundle-parse
-  ✗ signature    signature did not match expected digest
+  ✗ signature    failed to verify signature: artifact does not match digest
 
 NOT TRUSTED
 ```
@@ -248,32 +248,46 @@ $ chmod +x my-skill/scripts/hello.sh
 
 ## Step 7 — see verification reject a different signer
 
-To simulate "the wrong publisher signed this," edit your policy to expect a
-different SAN and re-run:
+To simulate "the wrong publisher signed this," swap your real policy
+out for one that pins a SAN that *isn't* yours, and re-run. This
+recipe works regardless of whether you signed with GitHub or Google
+in step 2:
 
 ```sh
-$ sed -i.bak 's/your-handle/someone-else/' my-policy.yaml
+$ cp my-policy.yaml my-policy.real.yaml
+$ cat > my-policy.yaml <<'EOF'
+apiVersion: skillsig.dev/v1alpha1
+kind: Policy
+metadata:
+  name: my-personal-allowlist
+spec:
+  rules:
+    - name: someone-else
+      identity:
+        san: "https://github.com/not-you"
+        issuer: "https://token.actions.githubusercontent.com"
+EOF
 $ skillsig verify my-skill --policy my-policy.yaml --bundle my-skill.sigstore.json
   ✓ digest       ...
   ✓ bundle       ...
   ✓ bundle-parse
   ✓ signature
-  ✓ subject      san=https://github.com/your-handle issuer=https://token.actions.githubusercontent.com
+  ✓ subject      san=<your real SAN> issuer=<your real issuer>
   ✗ policy       no policy rule matched
 
 NOT TRUSTED
 policy rejection reasons:
-  - rule "me-via-github": SAN "https://github.com/your-handle" != required "https://github.com/someone-else"
+  - rule "someone-else": SAN "<your real SAN>" != required "https://github.com/not-you"
 ```
 
 The signature verifies (the bundle is real), the bytes match (no tampering),
 but the *signing identity isn't on your allowlist*. Verification fails at
 the policy step with a precise reason naming the rule that didn't fit.
 
-Restore the policy:
+Restore your real policy:
 
 ```sh
-$ mv my-policy.yaml.bak my-policy.yaml
+$ mv my-policy.real.yaml my-policy.yaml
 ```
 
 ## Cleanup
