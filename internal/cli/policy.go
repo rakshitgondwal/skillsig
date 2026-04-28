@@ -38,9 +38,6 @@ func newPolicyInitCmd() *cobra.Command {
 				return err
 			}
 			defer f.Close()
-			if _, err := f.WriteString(starterPolicyComment); err != nil {
-				return err
-			}
 			enc := yaml.NewEncoder(f)
 			enc.SetIndent(2)
 			if err := enc.Encode(policy.Default()); err != nil {
@@ -78,13 +75,3 @@ func newPolicyCheckCmd() *cobra.Command {
 	return cmd
 }
 
-const starterPolicyComment = `# skillsig.policy.yaml — verification policy for Claude Code skills.
-#
-# Edit this file to encode the trust assumptions of your project.
-# Skillsig does not ship with a default trust root, by design.
-#
-# A policy is a disjunction of rules: at least one must match.
-# A rule is a conjunction of conditions: every set field must hold.
-#
-# Field semantics mirror cosign's --certificate-identity*/--certificate-oidc-issuer*.
-`
