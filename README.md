@@ -58,10 +58,13 @@ today.
 
 ## What skillsig is *not*
 
-- **Not a packager.** Use `skillctl`, `cosign sign-blob --bundle`, or any
-  OCI-flavored skill packager that emerges from the working groups. They
-  produce sigstore bundles; we verify them. Symmetric to `cosign verify`
-  vs. `cosign sign`.
+- **Not a packager.** skillsig consumes sigstore bundles; producing
+  them is the publisher's job, using cosign. There are three
+  publishing patterns under discussion (signed release tarball,
+  directory snapshot, OCI artifact) — see
+  [`docs/publishing.md`](./docs/publishing.md) for the trade-offs.
+  Some require `skillsig digest` on the publishing side, others use
+  only bare cosign + tar.
 - **Not a registry.** We don't host or mirror skills. Bring your own
   source: a local directory, a checked-out GitHub repo, an OCI ref
   (planned).

@@ -8,6 +8,17 @@ This is the only guide that produces a TRUSTED result, because it's the only
 guide that involves actual signing. cosign does the signing; skillsig does
 the verification.
 
+> **A note on which publishing pattern this guide uses.** This walkthrough
+> demonstrates the **directory-snapshot** pattern (see
+> [`docs/publishing.md`](../publishing.md) for the other patterns under
+> discussion): the publisher signs the canonical digest of the skill
+> *directory* and ships the bundle alongside the directory in the same
+> repo. That pattern requires `skillsig digest` on the publishing side.
+>
+> This guide stays on the directory-snapshot pattern because it's the
+> most complete demonstration of skillsig's full pipeline against
+> on-disk skill bytes.
+
 ## What you need
 
 - `skillsig` installed

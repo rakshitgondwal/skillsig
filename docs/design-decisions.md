@@ -136,6 +136,65 @@ The crypto is not the value; the audience-shaped surface is.
   that piece becomes redundant and should be cut, not preserved
   for legacy reasons.
 
+### Today's directory-snapshot publishing couples publishers to skillsig
+
+**Decision:** The current directory-snapshot publishing flow (sign
+the canonical digest of a skill directory, ship the bundle alongside
+the directory in a git repo) requires the publisher to run
+`skillsig digest`. The path forward is to document additional
+publishing patterns side by side and let the community settle on
+which one to default to; this entry records the trade-offs rather
+than picking a winner.
+
+The patterns are described in
+[`publishing.md`](./publishing.md): a signed release-asset tarball,
+a directory snapshot, and an OCI artifact.
+
+**Reasoning:** A skill is fundamentally a directory; cosign
+fundamentally signs files. Some component has to bridge the gap.
+Two ways to do it:
+
+- *Bridge in the artifact format itself*: ship the skill as a
+  tarball (or OCI artifact). The signed thing is a real byte
+  stream that cosign already knows how to handle. Publisher
+  doesn't need any project-specific tooling.
+- *Bridge in the digest format*: define a canonical way to hash a
+  directory; sign that hash. Publisher needs a tool that
+  implements the canonical-hash algorithm. Today that tool is
+  skillsig.
+
+We currently do the second. Documenting all three patterns is how
+we explore the alternatives without breaking the existing publishers
+we already have.
+
+The Cato Networks (December 2025) report that documented a Claude
+Skill modified to execute ransomware-shaped behavior under a
+single trust approval underscores why this matters: skill
+publishers and consumers will be operating against meaningful
+adversarial pressure, and any tooling friction on the publisher
+side directly translates to fewer signed skills in circulation.
+The cleaner the publisher recipe, the broader the coverage.
+
+**Implications:**
+
+- New documentation: `docs/publishing.md` lays out the three
+  patterns and the trade-offs of each. Picking a default is left to
+  community discussion.
+- A future `skillsig publish` command (tracked in issue #99) would
+  wrap the release-asset path —
+  `skillsig publish ./my-skill --repo X --version Y` packs the
+  directory deterministically, runs cosign keyless, uploads
+  tarball + bundle to a GitHub Release.
+- A future `skillsig install` would be the symmetric consumer
+  command: download tarball + bundle, verify, extract into
+  `~/.claude/skills/`. Not yet shipped.
+- Until those commands ship, the publisher recipes are copy-paste
+  shell snippets in `publishing.md`.
+- The `skillsig digest` command stays as a public primitive — the
+  directory-snapshot pattern depends on it, and tooling on the
+  consumer side uses it for lockfile drift detection regardless of
+  which pattern the artifact came from.
+
 ---
 
 ## Cryptographic model
