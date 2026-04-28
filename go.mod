@@ -1,6 +1,6 @@
 module github.com/rakshitgondwal/skillsig
 
-go 1.25.5
+go 1.25.9
 
 require (
 	github.com/sigstore/sigstore-go v1.1.4
