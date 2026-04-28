@@ -168,26 +168,32 @@ true
 ## Wiring into Claude Code
 
 `skillsig hook print` emits a JSON fragment for `~/.claude/settings.json`
-that runs `skillsig verify` as a `PreToolUse` hook. If verification
-fails, the hook exits non-zero and Claude Code denies the tool call.
+that runs `skillsig verify --hook-mode` as a `PreToolUse` hook.
+Claude Code pipes the PreToolUse JSON event to the hook on stdin;
+skillsig parses the event, scope-checks the file path against
+`--skills-root`, walks up to find `SKILL.md`, and verifies that
+directory. Failure exits with code 2, which Claude Code interprets
+as "block the tool call".
 
 ```sh
 $ skillsig hook print --policy ~/.claude/skillsig.policy.yaml \
                        --lockfile ~/.claude/skillsig.lock \
                        --skills-root ~/.claude/skills/
 {
-  "matcher": {
-    "toolName": "Read|Bash|Edit",
-    "pathStartsWith": "~/.claude/skills/"
-  },
+  "matcher": "Read|Write|Edit|MultiEdit|NotebookEdit",
   "hooks": [
     {
       "type": "command",
-      "command": "skillsig verify --policy ~/.claude/skillsig.policy.yaml --lockfile ~/.claude/skillsig.lock $CLAUDE_TOOL_INPUT_PATH"
+      "command": "skillsig verify --policy ~/.claude/skillsig.policy.yaml --lockfile ~/.claude/skillsig.lock --skills-root ~/.claude/skills/ --hook-mode"
     }
   ]
 }
 ```
+
+The matcher only fires on file-path-bearing tools (`Read`, `Write`,
+`Edit`, `MultiEdit`, `NotebookEdit`). Tool calls outside the skills
+root, and tools without a file path (`Bash`, `Grep`, `WebFetch`, etc.),
+are silently allowed without any verification work.
 
 Drop that under `hooks.PreToolUse` in your settings. Now any unverified
 skill is structurally unable to run.
