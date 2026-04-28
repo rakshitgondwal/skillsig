@@ -10,8 +10,6 @@ builds:
   - id: skillsig
     main: ./cmd/skillsig
     binary: skillsig
-    env:
-      - CGO_ENABLED=0
     flags:
       - -trimpath
     ldflags:
