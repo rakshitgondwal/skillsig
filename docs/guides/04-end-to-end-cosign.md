@@ -109,7 +109,7 @@ The simplest way to find your identity is to peek at the cert in the bundle
 you just produced:
 
 ```sh
-$ jq -r '.verificationMaterial.x509CertificateChain.certificates[0].rawBytes' my-skill.sigstore.json \
+$ jq -r '.verificationMaterial.certificate.rawBytes' my-skill.sigstore.json \
     | base64 -d \
     | openssl x509 -inform DER -text -noout \
     | grep -A1 'Subject Alternative Name'
