@@ -138,46 +138,21 @@ The crypto is not the value; the audience-shaped surface is.
 
 ### Today's directory-snapshot publishing couples publishers to skillsig
 
-**Decision:** We acknowledge that the current directory-snapshot
-publishing flow (sign the canonical digest of a skill directory,
-ship the bundle alongside the directory in a git repo) requires the
-publisher to run `skillsig digest`. That contradicts the
-"skillsig is just for the consumer" framing. The path forward is to
-document additional publishing patterns side by side and let the
-community settle on which one to default to; this entry records the
-trade-offs rather than picking a winner.
+**Decision:** The current directory-snapshot publishing flow (sign
+the canonical digest of a skill directory, ship the bundle alongside
+the directory in a git repo) requires the publisher to run
+`skillsig digest`. The path forward is to document additional
+publishing patterns side by side and let the community settle on
+which one to default to; this entry records the trade-offs rather
+than picking a winner.
 
 The patterns are described in
-[`publishing.md`](./publishing.md): a signed release-asset tarball
-(no skillsig dependency on the publisher side), a directory snapshot
-(skillsig required on the publisher side), and an OCI artifact.
-
-**Alternatives considered:**
-
-1. *Keep the current single-path flow and stop claiming "publishers
-   don't need skillsig".* Honest but doesn't fix the underlying
-   coupling, and leaves the publisher tooling story owned by us
-   anyway.
-2. *Document the canonical-tar digest spec precisely so any
-   publisher could implement it without skillsig.* Possible but
-   fiddly — getting deterministic tar right across implementations
-   (GNU tar / BSD tar / Go's `archive/tar`) requires a long flag
-   list. Few publishers will reimplement; most will reach for the
-   reference implementation. The coupling stays in practice.
-3. *Pivot wholesale to tarball / OCI distribution and deprecate
-   directory snapshots.* Cleanest from a coupling standpoint, but
-   breaks compatibility with how a meaningful number of community
-   skills are distributed today.
-4. *(Chosen) Three publishing patterns side by side.* Document the
-   release-asset pattern (signed tarball, bare cosign, no skillsig
-   dependency on the publishing side), the directory-snapshot
-   pattern (currently exercised by guide 4, requires
-   `skillsig digest`), and the OCI pattern. Defer picking a default
-   until there is community discussion.
+[`publishing.md`](./publishing.md): a signed release-asset tarball,
+a directory snapshot, and an OCI artifact.
 
 **Reasoning:** A skill is fundamentally a directory; cosign
 fundamentally signs files. Some component has to bridge the gap.
-The honest options are:
+Two ways to do it:
 
 - *Bridge in the artifact format itself*: ship the skill as a
   tarball (or OCI artifact). The signed thing is a real byte
@@ -188,11 +163,9 @@ The honest options are:
   implements the canonical-hash algorithm. Today that tool is
   skillsig.
 
-We currently do the second. The first is the better long-term
-architecture for "skillsig is consumer-only," which is what the
-project's positioning has always claimed. Documenting all three
-patterns is how we get there without breaking the existing
-publishers we already have.
+We currently do the second. Documenting all three patterns is how
+we explore the alternatives without breaking the existing publishers
+we already have.
 
 The Cato Networks (December 2025) report that documented a Claude
 Skill modified to execute ransomware-shaped behavior under a
