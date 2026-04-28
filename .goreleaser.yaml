@@ -36,6 +36,25 @@ checksum:
   name_template: "{{ .ProjectName }}_{{ .Version }}_checksums.txt"
   algorithm: sha256
 
+# Sign every release artifact (archives + checksums file) with cosign
+# keyless. Produces a `<artifact>.sigstore.json` bundle next to each
+# original; the bundle embeds the Fulcio leaf cert, the Rekor inclusion
+# proof, and the signature, in the v0.3 sigstore-bundle format that
+# `skillsig verify-blob` (and `cosign verify-blob --new-bundle-format`)
+# expects. Identity = the GitHub Actions OIDC identity of the release
+# workflow itself; consumers can pin to it via the workflow SAN.
+signs:
+  - cmd: cosign
+    artifacts: all
+    output: true
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - "--bundle=${signature}"
+      - "--new-bundle-format"
+      - "--yes"
+      - "${artifact}"
+
 # Release notes are written by hand on the GitHub release. Don't let
 # goreleaser overwrite them when it uploads the binaries.
 release:
