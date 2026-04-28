@@ -16,10 +16,6 @@ func NewRootCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	// Suppress cobra's auto-registered `completion` subcommand. We
-	// haven't wired up any skillsig-specific completion logic and the
-	// extra command clutters the top-level help with framework default
-	// noise.
 	cmd.CompletionOptions.DisableDefaultCmd = true
 
 	cmd.AddCommand(
