@@ -9,9 +9,9 @@ package verify
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/asn1"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -240,13 +240,19 @@ func verifySignature(ctx context.Context, b *bundle.Bundle, d skill.Digest, trus
 		return fmt.Errorf("build verifier: %w", err)
 	}
 
-	digestBytes, err := digestRaw(d)
-	if err != nil {
-		return err
-	}
+	// What cosign actually signed in the Tier-2 (directory snapshot)
+	// flow is the *bytes of the digest string* — i.e. the literal
+	// "sha256:<hex>" that the publisher fed to `cosign sign-blob`. The
+	// bundle therefore stores `messageDigest = sha256("sha256:<hex>")`,
+	// not the inner directory hash.
+	//
+	// sigstore-go's verifier compares the artifact digest we pass against
+	// `messageDigest`, so we must hash the digest string the same way the
+	// publisher did.
+	hashed := sha256.Sum256([]byte(string(d)))
 
 	pol := sgverify.NewPolicy(
-		sgverify.WithArtifactDigest("sha256", digestBytes),
+		sgverify.WithArtifactDigest("sha256", hashed[:]),
 		sgverify.WithoutIdentitiesUnsafe(),
 	)
 	if _, err := v.Verify(b, pol); err != nil {
@@ -263,33 +269,30 @@ func loadTrustedMaterial(trustedRootPath string) (root.TrustedMaterial, error) {
 	return root.FetchTrustedRoot()
 }
 
-// digestRaw parses "sha256:<hex>" into the raw 32-byte digest.
-func digestRaw(d skill.Digest) ([]byte, error) {
-	s := string(d)
-	if !strings.HasPrefix(s, "sha256:") {
-		return nil, fmt.Errorf("digest %q is not sha256-prefixed", s)
-	}
-	raw, err := hex.DecodeString(s[len("sha256:"):])
-	if err != nil {
-		return nil, fmt.Errorf("decode sha256 digest: %w", err)
-	}
-	if len(raw) != 32 {
-		return nil, fmt.Errorf("sha256 digest must be 32 bytes (64 hex chars), got %d", len(raw))
-	}
-	return raw, nil
-}
-
-// extractSubject pulls the SAN URI and OIDC issuer out of a Fulcio leaf
-// certificate. Provenance attestations (SLSA) are not yet consulted by
-// the MVP — see internal/verify/slsa.go.
+// extractSubject pulls the SAN and OIDC issuer out of a Fulcio leaf
+// certificate. Fulcio encodes the SAN in different fields depending on
+// the OIDC identity:
+//
+//   - Workflow / GitHub Actions identities: URI form
+//     (e.g. https://github.com/owner/repo/.github/workflows/release.yml@refs/tags/v0.1.0)
+//     → x509 cert.URIs.
+//   - Email-based identities (Google, Microsoft personal): email form
+//     → x509 cert.EmailAddresses.
+//
+// We read both and prefer URI when present, falling back to the first
+// email. Provenance attestations (SLSA) are not yet consulted by the
+// MVP — see internal/verify/slsa.go.
 func extractSubject(b *bundle.Bundle) (policy.Subject, error) {
 	var s policy.Subject
 	cert, err := leafCertificate(b)
 	if err != nil {
 		return s, err
 	}
-	if len(cert.URIs) > 0 {
+	switch {
+	case len(cert.URIs) > 0:
 		s.SAN = cert.URIs[0].String()
+	case len(cert.EmailAddresses) > 0:
+		s.SAN = cert.EmailAddresses[0]
 	}
 	s.Issuer = extractOIDCIssuer(cert)
 	return s, nil
