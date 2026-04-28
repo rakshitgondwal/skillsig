@@ -1,11 +1,14 @@
 # skillsig — verification policy for Claude Code skills
 
-`skillsig` is the **verification primitive** missing from the Claude Code
-skill ecosystem. It is not a packager. It does not define a new artifact
-format. It does not require you to run a registry or a transparency log.
+`skillsig` is a small **provenance and identity gate** for Claude Code
+skills. It answers one slice of the trust question — *did these bytes
+come from a publisher I've allow-listed, and do they match the digest
+I pinned?* — and exits 0/non-zero with a precise reason. It does not
+look at the skill's runtime behavior. It is one layer in a defense; it
+is not the trust system on its own.
 
-It answers, in one CLI call, the four questions an enterprise Claude Code
-admin actually has when a skill lands in `~/.claude/skills/`:
+The four questions it answers when a skill lands in
+`~/.claude/skills/`:
 
 > 1. Did the human I trust actually publish these bytes?
 > 2. Does the signing identity match my allowlist?
@@ -15,24 +18,28 @@ admin actually has when a skill lands in `~/.claude/skills/`:
 If all four are true, exit 0. If any are false, exit non-zero with a
 human-readable explanation of which step failed and why.
 
-That is it. The packaging is your problem. We compose with whatever
-packagers the ecosystem converges on.
+It is not a packager. It does not define a new artifact format. It
+does not require you to run a registry or a transparency log. It
+composes with whatever packagers the ecosystem converges on.
 
 ## Why this exists, briefly
 
 Snyk's *ToxicSkills* analysis: 36.8% of Claude skills surveyed have at
 least one security flaw. PromptArmor demonstrated marketplace plugin
 hijacking. Cato Networks documented weaponized "MedusaLocker" skills.
-Today's trust signal is "I read the SKILL.md and the GitHub repo looked
-active" — a vibe, not a trust system.
 
-There are now multiple in-progress packagers in this space (Red Hat's
-`skillimage`/`skillctl`, OCI-skill specifications, JFrog's proprietary
-skill registry). What is missing is a **registry-agnostic verification
-policy primitive**: a tool a Claude Code admin or CI gate can point at a
-skill and a policy file and get a yes/no, with reasons.
+Most of what those reports surface is **runtime behavior**, which is
+the scanner's job, not skillsig's. The slice skillsig covers is
+upstream of that: today's signal that *the right person published the
+bytes you're about to run* is "I read the SKILL.md and the GitHub repo
+looked active" — a vibe, not a check. A scanner that's perfect at
+flagging malicious behavior is still defeated if a publisher's
+release is silently swapped for a malicious one.
 
-skillsig is that primitive.
+skillsig handles that one piece — provenance and identity — through
+a registry-agnostic policy file a Claude Code admin or CI gate can
+point at a skill and get a yes/no with reasons. Use it alongside a
+scanner, not instead of one.
 
 For the long-form case — concrete attack mechanics, named CVEs, why
 "I cloned it from GitHub" isn't sufficient, and where this matters
@@ -198,8 +205,15 @@ The matcher only fires on file-path-bearing tools (`Read`, `Write`,
 root, and tools without a file path (`Bash`, `Grep`, `WebFetch`, etc.),
 are silently allowed without any verification work.
 
-Drop that under `hooks.PreToolUse` in your settings. Now any unverified
-skill is structurally unable to run.
+Drop that under `hooks.PreToolUse` in your settings. Any unverified
+skill that the model touches via one of those file-path tools — which
+is the typical install path: a `Read` of the skill's `SKILL.md` before
+its scripts execute — is gated. **Skills that route entirely through
+`Bash` without a prior file read are not gated by this hook.** That's
+the documented coverage gap; see
+[`docs/claude-code-integration.md`](./docs/claude-code-integration.md#what-the-matcher-means)
+for the threat-model details and what does cover that case (mostly:
+verifying *before* install, in CI or via a wrapper around `claude`).
 
 ## Verification model: the seven-step contract
 
