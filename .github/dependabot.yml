@@ -1,0 +1,23 @@
+version: 2
+
+updates:
+  # Go module dependencies. The verifier pulls in sigstore-go, cobra,
+  # and yaml.v3 — keeping these current matters because sigstore-go
+  # specifically fixes verification bugs in patch releases.
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps
+
+  # Pinned GitHub Actions in workflows (actions/checkout, setup-go,
+  # goreleaser-action, etc).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
