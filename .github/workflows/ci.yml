@@ -22,3 +22,12 @@ jobs:
         run: go build ./...
       - name: test
         run: go test -race -count=1 ./...
+      # Catches known CVEs in the dependency tree against the official
+      # Go vulnerability database. Complements Dependabot (which opens
+      # PRs to bump versions) by failing CI when a current dependency
+      # has a published advisory — including stdlib CVEs that
+      # Dependabot itself doesn't track.
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
