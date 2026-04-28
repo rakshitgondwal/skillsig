@@ -281,13 +281,10 @@ Add this to the managed `settings.json`:
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": {
-          "toolName": "Read|Bash|Edit",
-          "pathStartsWith": "~/.claude/skills/"
-        },
+        "matcher": "Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [{
           "type": "command",
-          "command": "skillsig verify --policy /etc/acme/skillsig/policy.yaml --lockfile /etc/acme/skillsig/lock.yaml $CLAUDE_TOOL_INPUT_PATH"
+          "command": "skillsig verify --policy /etc/acme/skillsig/policy.yaml --lockfile /etc/acme/skillsig/lock.yaml --skills-root /home/dev/.claude/skills/ --hook-mode"
         }]
       }
     ]
