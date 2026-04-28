@@ -142,16 +142,15 @@ The crypto is not the value; the audience-shaped surface is.
 publishing flow (sign the canonical digest of a skill directory,
 ship the bundle alongside the directory in a git repo) requires the
 publisher to run `skillsig digest`. That contradicts the
-"skillsig is just for the consumer" framing. We are committing to
-**signed-artifact distribution** as the recommended publishing path
-going forward, with directory-snapshot retained as a compatibility
-mode for skills that already ship via git-clone.
+"skillsig is just for the consumer" framing. The path forward is to
+document additional publishing patterns side by side and let the
+community settle on which one to default to; this entry records the
+trade-offs rather than picking a winner.
 
-The recommended path is documented in
-[`publishing.md`](./publishing.md) as three patterns: a signed
-release-asset tarball (default, no skillsig dependency on the
-publisher side), a directory snapshot (compatibility, skillsig
-required), and an OCI artifact (advanced).
+The patterns are described in
+[`publishing.md`](./publishing.md): a signed release-asset tarball
+(no skillsig dependency on the publisher side), a directory snapshot
+(skillsig required on the publisher side), and an OCI artifact.
 
 **Alternatives considered:**
 
@@ -169,12 +168,12 @@ required), and an OCI artifact (advanced).
    directory snapshots.* Cleanest from a coupling standpoint, but
    breaks compatibility with how a meaningful number of community
    skills are distributed today.
-4. *(Chosen) Three publishing patterns side by side.* The
-   release-asset pattern is the recommended default for new projects
-   (signed tarball, bare cosign, no skillsig dependency on the
-   publishing side). The directory-snapshot pattern stays as the
-   compatibility mode for git-clone marketplaces. The OCI pattern
-   is for environments that already run a registry.
+4. *(Chosen) Three publishing patterns side by side.* Document the
+   release-asset pattern (signed tarball, bare cosign, no skillsig
+   dependency on the publishing side), the directory-snapshot
+   pattern (currently exercised by guide 4, requires
+   `skillsig digest`), and the OCI pattern. Defer picking a default
+   until there is community discussion.
 
 **Reasoning:** A skill is fundamentally a directory; cosign
 fundamentally signs files. Some component has to bridge the gap.
@@ -206,20 +205,18 @@ The cleaner the publisher recipe, the broader the coverage.
 **Implications:**
 
 - New documentation: `docs/publishing.md` lays out the three
-  patterns and which one to use when. New projects should default
-  to the signed release-asset pattern.
-- A future `skillsig publish` command (tracked in issue #99) will
+  patterns and the trade-offs of each. Picking a default is left to
+  community discussion.
+- A future `skillsig publish` command (tracked in issue #99) would
   wrap the release-asset path —
   `skillsig publish ./my-skill --repo X --version Y` packs the
   directory deterministically, runs cosign keyless, uploads
-  tarball + bundle to a GitHub Release. Publisher never has to
-  touch the machinery.
-- A future `skillsig install` will be the symmetric consumer
+  tarball + bundle to a GitHub Release.
+- A future `skillsig install` would be the symmetric consumer
   command: download tarball + bundle, verify, extract into
   `~/.claude/skills/`. Not yet shipped.
-- Until those commands ship, the release-asset recipe is a
-  copy-paste shell snippet in `publishing.md`. That's the cost of
-  being honest about the architecture today rather than later.
+- Until those commands ship, the publisher recipes are copy-paste
+  shell snippets in `publishing.md`.
 - The `skillsig digest` command stays as a public primitive — the
   directory-snapshot pattern depends on it, and tooling on the
   consumer side uses it for lockfile drift detection regardless of

@@ -10,22 +10,14 @@ the verification.
 
 > **A note on which publishing pattern this guide uses.** This walkthrough
 > demonstrates the **directory-snapshot** pattern (see
-> [`docs/publishing.md`](../publishing.md)): the publisher signs the
-> canonical digest of the skill *directory* and ships the bundle alongside
-> the directory in the same repo. That pattern requires `skillsig digest`
-> on the publishing side and exists primarily as a compatibility mode for
-> skills already distributed via `git clone`.
->
-> For new projects, the recommended pattern is the **signed release
-> asset**: tar the skill, sign the tarball with bare cosign, ship the
-> tarball plus its bundle as GitHub Release assets. That pattern uses
-> only stock tools (cosign + tar) on the publishing side. See
-> [`docs/publishing.md`](../publishing.md) for the recipe.
+> [`docs/publishing.md`](../publishing.md) for the other patterns under
+> discussion): the publisher signs the canonical digest of the skill
+> *directory* and ships the bundle alongside the directory in the same
+> repo. That pattern requires `skillsig digest` on the publishing side.
 >
 > This guide stays on the directory-snapshot pattern because it's the
 > most complete demonstration of skillsig's full pipeline against
-> on-disk skill bytes. Same trust guarantees on the consumer side
-> either way.
+> on-disk skill bytes.
 
 ## What you need
 

@@ -13,16 +13,14 @@ bridge produces three publishing patterns:
 
 | Pattern | Signed artifact | Publisher tooling | Distribution |
 |---|---|---|---|
-| **Signed release asset** *(recommended)* | A tarball of the skill | `tar` + `cosign` | GitHub Release: tarball + bundle |
+| **Signed release asset** | A tarball of the skill | `tar` + `cosign` | GitHub Release: tarball + bundle |
 | **Directory snapshot** | The canonical digest of the directory | `tar` + `cosign` + `skillsig digest` | Git repo: directory + adjacent bundle |
-| **OCI artifact** *(advanced)* | An OCI artifact in a registry | `oras` + `cosign` | OCI registry |
+| **OCI artifact** | An OCI artifact in a registry | `oras` + `cosign` | OCI registry |
 
-The release-asset pattern is the default. The directory-snapshot
-pattern is the compatibility path for skills that already ship via
-`git clone`. The OCI pattern is for environments that already run an
-OCI registry.
+These are documented side by side; which one will be the project's
+default is still under discussion.
 
-## Signed release asset (recommended)
+## Signed release asset
 
 The signed thing is a tarball of the skill. The publisher signs it
 with bare cosign. The consumer verifies it against a skillsig policy,
@@ -67,25 +65,25 @@ Until it ships, consumers can either:
 
 [i103]: https://github.com/rakshitgondwal/skillsig/issues/103
 
-## Directory snapshot (compatibility)
+## Directory snapshot
 
 Use this when the skill is already distributed as a directory in a git
 repo (a marketplace expecting `git clone`, an existing community skill,
 etc.). The bundle ships next to the directory.
 
-The cost is real: the publisher must run `skillsig digest` to produce
-the value cosign signs, so this pattern couples the publishing side to
-skillsig. New projects should prefer the release-asset pattern.
+The cost: the publisher must run `skillsig digest` to produce the
+value cosign signs, so this pattern couples the publishing side to
+skillsig.
 
 [`guides/04-end-to-end-cosign.md`](./guides/04-end-to-end-cosign.md)
 walks through the full flow.
 
-## OCI artifact (advanced)
+## OCI artifact
 
 Pack the skill as an OCI artifact and push it to a registry; sign with
-cosign. Use this only when you already operate an OCI registry and
-want skills distributed through the same infrastructure as container
-images. For most cases, the release-asset pattern wins on simplicity.
+cosign. Suitable when you already operate an OCI registry and want
+skills distributed through the same infrastructure as container
+images.
 
 ```sh
 oras push ghcr.io/me/skills/my-skill:v0.1.0 \

@@ -60,14 +60,11 @@ today.
 
 - **Not a packager.** skillsig consumes sigstore bundles; producing
   them is the publisher's job, using cosign. There are three
-  publishing patterns (signed release tarball, directory snapshot,
-  OCI artifact) — see [`docs/publishing.md`](./docs/publishing.md)
-  for which one to use when. The recommended default for new
-  projects (a signed release tarball) uses bare cosign with no
-  skillsig dependency on the publishing side; existing
-  git-clone-distributed skills can use the directory-snapshot pattern,
-  which does require `skillsig digest` on the publishing side and is
-  documented as a compatibility path.
+  publishing patterns under discussion (signed release tarball,
+  directory snapshot, OCI artifact) — see
+  [`docs/publishing.md`](./docs/publishing.md) for the trade-offs.
+  Some require `skillsig digest` on the publishing side, others use
+  only bare cosign + tar.
 - **Not a registry.** We don't host or mirror skills. Bring your own
   source: a local directory, a checked-out GitHub repo, an OCI ref
   (planned).
