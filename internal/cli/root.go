@@ -16,6 +16,7 @@ func NewRootCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
+	cmd.CompletionOptions.DisableDefaultCmd = true
 
 	cmd.AddCommand(
 		newDigestCmd(),
