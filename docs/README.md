@@ -15,10 +15,11 @@ Read in order if you've never used the project. Skip around if you have.
 | 3 | [`architecture.md`](./architecture.md) | 6 min | How the codebase is laid out and where each responsibility lives |
 | 4 | [`pipeline.md`](./pipeline.md) | 8 min | What `skillsig verify` actually does, step by step |
 | 5 | [`workflows.md`](./workflows.md) | 6 min | What the CLI looks like for each persona — author, dev, admin |
-| 6 | [`policy.md`](./policy.md) | 5 min | Full reference for the policy YAML schema |
-| 7 | [`lockfile.md`](./lockfile.md) | 4 min | Full reference for the lockfile YAML schema |
-| 8 | [`claude-code-integration.md`](./claude-code-integration.md) | 6 min | How the PreToolUse hook works, what to put in `~/.claude/settings.json` |
-| 9 | [`design-decisions.md`](./design-decisions.md) | 15 min | An RFC-style record of every design choice and the reasoning behind it |
+| 6 | [`publishing.md`](./publishing.md) | 8 min | Three publishing tiers (signed release asset, directory snapshot, OCI) — which one to use, what each costs |
+| 7 | [`policy.md`](./policy.md) | 5 min | Full reference for the policy YAML schema |
+| 8 | [`lockfile.md`](./lockfile.md) | 4 min | Full reference for the lockfile YAML schema |
+| 9 | [`claude-code-integration.md`](./claude-code-integration.md) | 6 min | How the PreToolUse hook works, what to put in `~/.claude/settings.json` |
+| 10 | [`design-decisions.md`](./design-decisions.md) | 15 min | An RFC-style record of every design choice and the reasoning behind it |
 
 If you only have time for one file, read **`design-decisions.md`** —
 that's where the project's identity lives. Everything else is

@@ -136,6 +136,93 @@ The crypto is not the value; the audience-shaped surface is.
   that piece becomes redundant and should be cut, not preserved
   for legacy reasons.
 
+### Today's directory-snapshot publishing couples publishers to skillsig
+
+**Decision:** We acknowledge that the current directory-snapshot
+publishing flow (sign the canonical digest of a skill directory,
+ship the bundle alongside the directory in a git repo) requires the
+publisher to run `skillsig digest`. That contradicts the
+"skillsig is just for the consumer" framing. We are committing to
+**signed-artifact distribution** as the recommended publishing path
+going forward, with directory-snapshot retained as a compatibility
+mode for skills that already ship via git-clone.
+
+The recommended path is documented in
+[`publishing.md`](./publishing.md) as a three-tier model: signed
+release-asset tarball (default, no skillsig dependency on the
+publisher side), directory snapshot (compatibility, skillsig
+required), and OCI artifact (advanced).
+
+**Alternatives considered:**
+
+1. *Keep the current single-path flow and stop claiming "publishers
+   don't need skillsig".* Honest but doesn't fix the underlying
+   coupling, and leaves the publisher tooling story owned by us
+   anyway.
+2. *Document the canonical-tar digest spec precisely so any
+   publisher could implement it without skillsig.* Possible but
+   fiddly — getting deterministic tar right across implementations
+   (GNU tar / BSD tar / Go's `archive/tar`) requires a long flag
+   list. Few publishers will reimplement; most will reach for the
+   reference implementation. The coupling stays in practice.
+3. *Pivot wholesale to tarball / OCI distribution and deprecate
+   directory snapshots.* Cleanest from a coupling standpoint, but
+   breaks compatibility with how a meaningful number of community
+   skills are distributed today.
+4. *(Chosen) Three-tier model.* Tier 1 is the recommended default
+   for new projects (signed tarball as a release asset, bare cosign,
+   no skillsig dependency on the publishing side). Tier 2 is the
+   directory-snapshot path that exists today, retained as a
+   compatibility mode for git-clone marketplaces. Tier 3 is OCI
+   artifacts for enterprises that already operate registries.
+
+**Reasoning:** A skill is fundamentally a directory; cosign
+fundamentally signs files. Some component has to bridge the gap.
+The honest options are:
+
+- *Bridge in the artifact format itself*: ship the skill as a
+  tarball (or OCI artifact). The signed thing is a real byte
+  stream that cosign already knows how to handle. Publisher
+  doesn't need any project-specific tooling.
+- *Bridge in the digest format*: define a canonical way to hash a
+  directory; sign that hash. Publisher needs a tool that
+  implements the canonical-hash algorithm. Today that tool is
+  skillsig.
+
+We currently do the second. The first is the better long-term
+architecture for "skillsig is consumer-only," which is what the
+project's positioning has always claimed. The three-tier model is
+how we get there without breaking the existing publishers we
+already have.
+
+The Cato Networks (December 2025) report that documented a Claude
+Skill modified to execute ransomware-shaped behavior under a
+single trust approval underscores why this matters: skill
+publishers and consumers will be operating against meaningful
+adversarial pressure, and any tooling friction on the publisher
+side directly translates to fewer signed skills in circulation.
+The cleaner the publisher recipe, the broader the coverage.
+
+**Implications:**
+
+- New documentation: `docs/publishing.md` lays out the three tiers
+  and which one to use when. New projects should default to Tier 1.
+- A future `skillsig publish` command (tracked in issue #99) will
+  wrap Tier 1 — `skillsig publish ./my-skill --repo X --version Y`
+  packs the directory deterministically, runs cosign keyless,
+  uploads tarball + bundle to a GitHub Release. Publisher never
+  has to touch the machinery.
+- A future `skillsig install` will be the symmetric consumer
+  command: download tarball + bundle, verify, extract into
+  `~/.claude/skills/`. Not yet shipped.
+- Until those commands ship, the Tier 1 recipe is a copy-paste
+  shell snippet in `publishing.md`. That's the cost of being
+  honest about the architecture today rather than later.
+- The `skillsig digest` command stays as a public primitive — Tier
+  2 publishing depends on it, and tooling on the consumer side
+  uses it for lockfile drift detection regardless of which tier
+  the artifact came from.
+
 ---
 
 ## Cryptographic model
