@@ -1,13 +1,12 @@
 // skillsig — verification policy for Claude Code skills.
 //
-// skillsig is not a packager. It is a verification primitive: given a skill
-// (a local directory, a GitHub ref, or an OCI artifact), skillsig answers
-// the questions an enterprise Claude Code admin actually has —
+// skillsig is not a packager. It is a verification primitive: given a local
+// skill directory and a sigstore bundle, skillsig answers the questions an
+// enterprise Claude Code admin can enforce today —
 //
 //   - Did the human I trust actually publish these bytes?
 //   - Does the signing identity match my allowlist?
-//   - Does the artifact digest match my lockfile?
-//   - Does the provenance builder match my policy?
+//   - Does the artifact digest match my lockfile when I require one?
 //
 // It is registry-agnostic and packaging-agnostic by design: skillctl,
 // skillimage, and any future OCI-skill packagers are complementary.

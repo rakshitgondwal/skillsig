@@ -152,8 +152,8 @@ the canonical specs for precise treatments.
   signed payload. One file, one verifying call.
 - **DSSE** — Dead Simple Signing Envelope. The payload format for
   attestations (as opposed to artifact signatures, which use a simpler
-  format). skillsig parses DSSE only to extract SLSA provenance — see
-  `pipeline.md#future-slsa`.
+  format). skillsig does not parse DSSE/SLSA provenance yet; see
+  `pipeline.md#whats-not-in-the-pipeline-yet`.
 - **in-toto Statement** — a JSON document describing what was attested
   about an artifact (the predicate type) and what artifact it applies to
   (the subject). Wrapped in DSSE.
