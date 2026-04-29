@@ -14,6 +14,11 @@ on:
 
 permissions:
   contents: write
+  # Needed by cosign keyless: goreleaser shells out to `cosign sign-blob`,
+  # which exchanges the workflow's GitHub-issued OIDC token for a
+  # short-lived Fulcio cert. Without `id-token: write` the OIDC issuer
+  # rejects the request and signing fails with "no token".
+  id-token: write
 
 jobs:
   goreleaser:
@@ -28,6 +33,9 @@ jobs:
         with:
           go-version: stable
           check-latest: true
+
+      # cosign on PATH so goreleaser's `signs:` block can shell out to it.
+      - uses: sigstore/cosign-installer@v3
 
       - uses: goreleaser/goreleaser-action@v7
         with:
