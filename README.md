@@ -1,19 +1,23 @@
 # skillsig — verification policy for Claude Code skills
 
-`skillsig` is the **verification primitive** missing from the Claude Code
-skill ecosystem. It is not a packager. It does not define a new artifact
-format. It does not require you to run a registry or a transparency log.
+`skillsig` is a **registry-agnostic verification gate** for Claude Code
+skills. It is not a scanner, packager, registry, artifact format, or
+transparency log.
 
-It answers, in one CLI call, the four questions an enterprise Claude Code
-admin actually has when a skill lands in `~/.claude/skills/`:
+It answers, in one CLI call, the three identity-and-integrity questions
+an enterprise Claude Code admin can enforce today when a skill lands in
+`~/.claude/skills/`:
 
 > 1. Did the human I trust actually publish these bytes?
 > 2. Does the signing identity match my allowlist?
-> 3. Does the artifact digest match my lockfile?
-> 4. Does the provenance builder match my policy?
+> 3. Does the artifact digest match my lockfile when I require one?
 
-If all four are true, exit 0. If any are false, exit non-zero with a
-human-readable explanation of which step failed and why.
+If the required checks pass, exit 0. If any required check fails, exit
+non-zero with a human-readable explanation of which step failed and why.
+
+SLSA builder/source-repository constraints are planned, but not shipped.
+The policy schema has reserved provenance fields, but the verifier does
+not extract provenance yet; treat that as roadmap, not enforcement.
 
 That is it. The packaging is your problem. We compose with whatever
 packagers the ecosystem converges on.
@@ -23,8 +27,10 @@ packagers the ecosystem converges on.
 Snyk's *ToxicSkills* analysis: 36.8% of Claude skills surveyed have at
 least one security flaw. PromptArmor demonstrated marketplace plugin
 hijacking. Cato Networks documented weaponized "MedusaLocker" skills.
-Today's trust signal is "I read the SKILL.md and the GitHub repo looked
-active" — a vibe, not a trust system.
+Those findings need scanners and runtime controls. skillsig covers a
+narrower layer: "did an allowed publisher sign exactly these bytes?"
+Today's answer is often "I read the SKILL.md and the GitHub repo looked
+active" — a vibe, not a trust decision.
 
 There are now multiple in-progress packagers in this space (Red Hat's
 `skillimage`/`skillctl`, OCI-skill specifications, JFrog's proprietary
@@ -164,8 +170,8 @@ TRUSTED — matched policy rule "anthropic-official"
 Or, in CI:
 
 ```sh
-$ skillsig verify ./skill --policy policy.yaml --json | jq .trusted
-true
+$ set -o pipefail
+$ skillsig verify ./skill --policy policy.yaml --json | jq -e '.trusted == true' >/dev/null
 ```
 
 ## Wiring into Claude Code
@@ -198,8 +204,10 @@ The matcher only fires on file-path-bearing tools (`Read`, `Write`,
 root, and tools without a file path (`Bash`, `Grep`, `WebFetch`, etc.),
 are silently allowed without any verification work.
 
-Drop that under `hooks.PreToolUse` in your settings. Now any unverified
-skill is structurally unable to run.
+Drop that under `hooks.PreToolUse` in your settings. The hook blocks
+untrusted file-path-bearing tool calls against skills under
+`--skills-root`. It is not a sandbox: tools outside the matcher and
+tools without a concrete file path remain outside this hook's scope.
 
 ## Verification model: the seven-step contract
 
@@ -222,7 +230,13 @@ on one screen.
 skipped). Anything else is a failure. There are no "warnings ignored,
 trust granted" code paths.
 
-## On the four hard questions
+Prefer the sibling bundle convention (`<skill>.sigstore.json`) today.
+The in-directory fallback is discoverable, but the current digest
+envelope still includes regular files in the skill root; embedding
+verification metadata inside the signed directory needs a dedicated
+bundle-exclusion fix.
+
+## On the three hard questions
 
 These came up while scoping skillsig. The answers shape the surface.
 
@@ -263,8 +277,9 @@ trust-root infrastructure of our own.
 Pre-1.0. The CLI surface, lockfile schema, and policy schema are tagged
 `apiVersion: skillsig.dev/v1alpha1` and may break before
 `skillsig.dev/v1`. SLSA provenance constraints (`builder`,
-`sourceRepo`) are accepted by the policy schema but not yet honored by
-the verifier — see `internal/verify/slsa.go` for the implementation
+`sourceRepo`) are accepted by the policy schema but the verifier does
+not yet populate provenance; rules that require it will not match
+current subjects. See `internal/verify/slsa.go` for the implementation
 plan. OCI source resolution (`skillsig verify oci://...`) is on the
 roadmap.
 

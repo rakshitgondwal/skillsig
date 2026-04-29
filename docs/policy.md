@@ -36,7 +36,7 @@ rules:
       sanRegex: <regex>
       issuer: <literal-string>        # mutually exclusive with issuerRegex
       issuerRegex: <regex>
-    provenance:                       # optional
+    provenance:                       # planned; no current verifier subject satisfies it
       builder: <literal-string>       # mutually exclusive with builderRegex
       builderRegex: <regex>
       sourceRepo: <literal-string>    # mutually exclusive with sourceRepoRegex
@@ -79,7 +79,7 @@ https://github.com/anthropics/skills/.github/workflows/release.yml@refs/tags/v1.
 ### `provenance` (planned)
 
 Constraints on a SLSA build-provenance attestation. **Currently
-accepted by the schema but not enforced by the verifier** — see
+accepted by the schema but not populated by the verifier** — see
 `internal/verify/slsa.go`. Rules with a provenance block will not
 match any subject today, because `Subject.HasProvenance` is always
 `false`.
@@ -90,10 +90,6 @@ When SLSA support lands, the fields will map to:
 |-------|---------|
 | `builder` / `builderRegex` | `predicate.builder.id` |
 | `sourceRepo` / `sourceRepoRegex` | `predicate.invocation.configSource.uri`, with the protocol prefix stripped |
-
-You may author rules with provenance constraints today; they're a
-forward-compatibility no-op. Just be aware they reject 100% of
-subjects until SLSA support is implemented.
 
 ## `requireLockfile`
 
@@ -133,6 +129,8 @@ support — talk to a security reviewer.
 `policy.Match` enforces:
 
 - The configured regexes compile successfully.
+- Any rule with `provenance:` rejects current verifier subjects until
+  SLSA extraction is implemented.
 
 Compile failures are runtime errors, not parse-time errors, because
 Go's `regexp` package is what does the validation. If you want

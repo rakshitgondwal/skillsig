@@ -93,7 +93,11 @@ verbatim. Otherwise, `Discover` checks two conventions:
 1. `<skillDir>.sigstore.json` (sibling to the skill directory) —
    preferred because it leaves the skill's content-hash unchanged.
 2. `<skillDir>/skillsig.sigstore.json` (inside the skill directory) —
-   fallback for marketplaces that only mirror directories.
+   intended fallback for marketplaces that only mirror directories.
+   Today this convention is discoverable but not yet safe for signed
+   directory snapshots, because `DigestDir` still includes that regular
+   file in the digest envelope. Prefer the sibling bundle until the
+   bundle-exclusion fix lands.
 
 If neither exists, the step fails with the list of paths that were
 checked.
@@ -173,8 +177,10 @@ A rule matches when:
 - `identity.san` is empty OR equals `Subject.SAN`
 - `identity.sanRegex` is empty OR (anchored on both ends) matches `Subject.SAN`
 - `identity.issuer` / `identity.issuerRegex` (same logic, against `Subject.Issuer`)
-- `provenance` block is nil, OR `Subject.HasProvenance == true` AND
-  builder + sourceRepo conditions pass.
+
+The in-memory matcher also carries future builder/sourceRepo checks.
+Today the verifier does not extract SLSA provenance, so YAML rules with
+`provenance:` constraints can parse but will not match current subjects.
 
 Regexes are auto-anchored — `policy.go:matchString` wraps the user's
 regex with `^(?:...)$`. Authors don't need to remember the anchors,
