@@ -105,9 +105,12 @@ Claude Code interprets as "block the tool call".`,
 			}
 
 			if jsonOutput {
-				return renderJSON(cmd.OutOrStdout(), res)
+				if err := renderJSON(cmd.OutOrStdout(), res); err != nil {
+					return err
+				}
+			} else {
+				renderText(cmd.OutOrStdout(), res)
 			}
-			renderText(cmd.OutOrStdout(), res)
 			if !res.Trusted() {
 				return fmt.Errorf("skill is not trusted by policy")
 			}
